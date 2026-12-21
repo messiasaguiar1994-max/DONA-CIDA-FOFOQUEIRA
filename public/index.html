@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dona Cida, a síndica do prédio</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #87c5e8; font-family: 'Segoe UI', Arial, sans-serif; }
+  #cena { position: absolute; inset: 0; }
+  #cena canvas { display: block; }
+  :root { --u: min(1vw, 0.56vh); }
+
+  /* ---------- meta no topo ---------- */
+  #meta { position: absolute; top: calc(var(--u) * 2); left: 50%; transform: translateX(-50%); z-index: 5;
+    width: min(92vw, calc(var(--u) * 72)); background: rgba(0,0,0,.55); border: calc(var(--u) * .45) solid #ffd66b;
+    border-radius: calc(var(--u) * 2.4); padding: calc(var(--u) * 1.2) calc(var(--u) * 2); color: #fff; text-align: center;
+    box-shadow: 0 0 calc(var(--u) * 2.4) rgba(255,214,107,.55); pointer-events: none; }
+  #meta .titulo { font: 900 calc(var(--u) * 3.4) 'Arial Black', Arial; color: #ffd66b; letter-spacing: .5px;
+    text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000; }
+  #meta .falta { font: 800 calc(var(--u) * 3) Arial; margin-top: calc(var(--u) * .4);
+    text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000; }
+  #meta .barra { height: calc(var(--u) * 1.6); background: rgba(255,255,255,.25); border-radius: 99px; overflow: hidden; margin-top: calc(var(--u) * .8); }
+  #meta .barra i { display: block; height: 100%; width: 0%; border-radius: 99px; transition: width .6s;
+    background: linear-gradient(90deg, #ff3b5c, #ffc02e, #37c3ff, #7be04a); }
+
+  /* ---------- balão da Cida ---------- */
+  #balao { position: absolute; top: calc(var(--u) * 17); left: calc(var(--u) * 2.5); z-index: 5; max-width: calc(var(--u) * 52);
+    background: #fffdf4; border: calc(var(--u) * .5) solid #b3242a; border-radius: calc(var(--u) * 2.6);
+    padding: calc(var(--u) * 1.6) calc(var(--u) * 2.2); color: #2b2118; font: 700 calc(var(--u) * 3.1) Arial; line-height: 1.25;
+    box-shadow: 0 calc(var(--u) * .8) calc(var(--u) * 2) rgba(0,0,0,.35); opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #balao.mostra { opacity: 1; }
+  #balao .quem { display: none; align-items: center; gap: calc(var(--u) * 1); margin-bottom: calc(var(--u) * .8);
+    font: 900 calc(var(--u) * 2.7) Arial; color: #b3242a; }
+  #balao .quem .foto { width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); border-radius: 50%; flex: none;
+    display: flex; align-items: center; justify-content: center; color: #fff; font-size: calc(var(--u) * 2.8);
+    border: calc(var(--u) * .45) solid #ffd66b; box-shadow: 0 0 0 calc(var(--u) * .25) #000; }
+  #balao .quem .presente-ic { font-size: calc(var(--u) * 4.4); }
+
+  /* ---------- cardápio de presentes ---------- */
+  #cardapio { position: absolute; right: calc(var(--u) * 2); top: calc(var(--u) * 21); z-index: 5;
+    display: flex; flex-direction: column; gap: calc(var(--u) * .8);
+    padding: calc(var(--u) * 1.2) calc(var(--u) * 1.6); border-radius: calc(var(--u) * 2.2);
+    background: rgba(0,0,0,.45); border: calc(var(--u) * .6) solid #fbbf24;
+    box-shadow: 0 0 calc(var(--u) * 1.8) rgba(251,191,36,.7); color: #fff; pointer-events: none; }
+  #cardapio .lin { display: flex; align-items: center; gap: calc(var(--u) * 1.1); white-space: nowrap;
+    font: 700 calc(var(--u) * 2.7) Arial; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000; }
+  #cardapio .ic { width: calc(var(--u) * 6); height: calc(var(--u) * 6); flex: none; display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--u) * 4); background: rgba(255,255,255,.96); border: calc(var(--u) * .5) solid #ffd66b;
+    border-radius: calc(var(--u) * 1.4); box-shadow: 0 0 0 calc(var(--u) * .28) #000, 0 0 calc(var(--u) * 1.6) rgba(255,214,107,.95); }
+  #cardapio b { color: #86efac; }
+  #cardapio em { font-style: normal; color: #fde68a; font-size: calc(var(--u) * 2.4); }
+
+  /* ---------- facecam do streamer mascarado ---------- */
+  #facecam { position: absolute; left: calc(var(--u) * 2.5); bottom: calc(var(--u) * 13); z-index: 6;
+    width: calc(var(--u) * 34); aspect-ratio: 4 / 3; border-radius: calc(var(--u) * 2.6); overflow: visible;
+    border: calc(var(--u) * .55) solid #37c3ff; box-shadow: 0 0 0 calc(var(--u) * .3) #000, 0 0 calc(var(--u) * 2.4) rgba(55,195,255,.8);
+    background: linear-gradient(180deg, #2b2f4a 0%, #171a2e 100%); }
+  #facecam .ao-vivo { position: absolute; top: calc(var(--u) * .8); left: calc(var(--u) * .8); z-index: 3;
+    background: #e62117; color: #fff; font: 900 calc(var(--u) * 2.1) Arial; padding: calc(var(--u) * .25) calc(var(--u) * 1);
+    border-radius: calc(var(--u) * .8); letter-spacing: 1px; }
+  #facecam svg { width: 100%; height: 100%; display: block; border-radius: inherit; }
+  #streamer-fala { position: absolute; left: calc(100% + var(--u) * 1.6); bottom: calc(var(--u) * 9); z-index: 6;
+    width: calc(var(--u) * 40); background: #eaf6ff; border: calc(var(--u) * .45) solid #37c3ff; border-radius: calc(var(--u) * 2.2);
+    padding: calc(var(--u) * 1.3) calc(var(--u) * 1.8); color: #12263a; font: 700 calc(var(--u) * 2.9) Arial; line-height: 1.25;
+    box-shadow: 0 calc(var(--u) * .7) calc(var(--u) * 1.8) rgba(0,0,0,.35); opacity: 0; transform: translateY(calc(var(--u) * 1)); transition: .25s; pointer-events: none; }
+  #streamer-fala.mostra { opacity: 1; transform: none; }
+  /* animações do streamer (grupos do SVG) */
+  #st-corpo { transform-origin: 100px 150px; animation: st-respira 3.2s ease-in-out infinite; }
+  #st-cabeca { transform-origin: 100px 92px; transition: transform .45s ease-in-out; }
+  #facecam.olha-esq #st-cabeca { transform: rotate(-9deg) translateX(-4px); }
+  #facecam.olha-dir #st-cabeca { transform: rotate(9deg) translateX(4px); }
+  #facecam.acena #st-cabeca { animation: st-acena .5s ease-in-out 3; }
+  #facecam.rindo #st-corpo { animation: st-ri .14s ease-in-out infinite; }
+  #facecam.rindo #st-cabeca { transform: rotate(-6deg) translateY(-3px); }
+  #st-mao { transform-origin: 152px 118px; opacity: 0; transition: opacity .2s; }
+  #facecam.acenando #st-mao { opacity: 1; animation: st-mao-acena .45s ease-in-out infinite alternate; }
+  @keyframes st-respira { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-1.6px) scale(1.008); } }
+  @keyframes st-ri { 0%,100% { transform: translate(0,0) rotate(0deg); } 25% { transform: translate(-1.6px,-2.4px) rotate(-1.4deg); }
+    50% { transform: translate(1.4px,-1px) rotate(1.2deg); } 75% { transform: translate(-1px,-3px) rotate(-1deg); } }
+  @keyframes st-acena { 0%,100% { transform: rotate(0); } 50% { transform: rotate(7deg); } }
+  @keyframes st-mao-acena { from { transform: rotate(-14deg); } to { transform: rotate(18deg); } }
+
+  /* ---------- controles do protótipo ---------- */
+  #controles { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--u) * 1.6); z-index: 7;
+    display: flex; flex-wrap: wrap; gap: calc(var(--u) * .8); justify-content: center; width: min(97vw, calc(var(--u) * 110));
+    background: rgba(0,0,0,.5); border-radius: calc(var(--u) * 2); padding: calc(var(--u) * 1); }
+  #controles button { font: 800 calc(var(--u) * 2.5) Arial; padding: calc(var(--u) * .8) calc(var(--u) * 1.4);
+    border-radius: calc(var(--u) * 1.2); border: calc(var(--u) * .35) solid #ffd66b; background: #fff8e1; color: #4a2c00; cursor: pointer; }
+  #controles button:active { transform: scale(.96); }
+  #controles input { font: 600 calc(var(--u) * 2.5) Arial; padding: calc(var(--u) * .8) calc(var(--u) * 1.2);
+    border-radius: calc(var(--u) * 1.2); border: none; width: calc(var(--u) * 34); }
+  .confete { position: absolute; top: -4vh; z-index: 8; pointer-events: none; animation: cai linear forwards; }
+  @keyframes cai { to { transform: translateY(112vh) rotate(720deg); } }
+</style>
+</head>
+<body>
+<div id="cena"></div>
+
+<div id="meta">
+  <div class="titulo">🏢 CONDOMÍNIO DA DONA CIDA</div>
+  <div class="falta" id="meta-falta">Falta 1.000 para reformar a portaria</div>
+  <div class="barra"><i id="meta-barra"></i></div>
+</div>
+
+<div id="balao">
+  <div class="quem" id="balao-quem"><span class="foto" id="balao-foto">?</span><span id="balao-nome"></span><span class="presente-ic" id="balao-ic"></span></div>
+  <div id="balao-txt"></div>
+</div>
+
+<div id="cardapio">
+  <div class="lin"><span class="ic">🌹</span><span><b>+5</b> <em>interfone</em></span></div>
+  <div class="lin"><span class="ic">❤️</span><span><b>+25</b> <em>elevador</em></span></div>
+  <div class="lin"><span class="ic">🐌</span><span><b>+50</b> <em>gato no telhado</em></span></div>
+  <div class="lin"><span class="ic">🦖</span><span><b>+150</b> <em>vazamento</em></span></div>
+  <div class="lin"><span class="ic">🦫</span><span><b>+495</b> <em>churrasco do vizinho</em></span></div>
+</div>
+
+<!-- facecam: streamer de máscara, fone e capuz (SVG de pecinhas) -->
+<div id="facecam">
+  <div class="ao-vivo">● AO VIVO</div>
+  <svg viewBox="0 0 200 150" aria-label="streamer de máscara">
+    <!-- cadeira gamer -->
+    <path d="M38 150 L42 62 Q44 34 72 30 L128 30 Q156 34 158 62 L162 150 Z" fill="#23263f"/>
+    <path d="M42 62 Q44 34 72 30 L86 30 L84 150 L38 150 Z" fill="#e62117" opacity=".85"/>
+    <path d="M158 62 Q156 34 128 30 L114 30 L116 150 L162 150 Z" fill="#e62117" opacity=".85"/>
+    <g id="st-corpo">
+      <!-- ombros / moletom -->
+      <path d="M52 150 Q56 116 100 112 Q144 116 148 150 Z" fill="#37415c"/>
+      <path d="M86 114 L100 132 L114 114 L108 150 L92 150 Z" fill="#2b3350"/>
+      <g id="st-cabeca">
+        <!-- capuz -->
+        <path d="M62 78 Q60 34 100 30 Q140 34 138 78 Q138 96 128 104 L72 104 Q62 96 62 78 Z" fill="#2f6fd6"/>
+        <!-- rosto (pele) -->
+        <ellipse cx="100" cy="74" rx="27" ry="30" fill="#f2c094"/>
+        <!-- máscara de gamer cobrindo nariz e boca -->
+        <path d="M74 78 Q100 68 126 78 L122 102 Q100 112 78 102 Z" fill="#14161f"/>
+        <path d="M82 88 Q100 82 118 88" stroke="#37c3ff" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <circle cx="100" cy="96" r="3.4" fill="#37c3ff"/>
+        <!-- olhos -->
+        <ellipse cx="88" cy="68" rx="4.6" ry="5.4" fill="#fff"/>
+        <ellipse cx="112" cy="68" rx="4.6" ry="5.4" fill="#fff"/>
+        <circle id="st-olho-e" cx="88" cy="69" r="2.6" fill="#1b1e2a"/>
+        <circle id="st-olho-d" cx="112" cy="69" r="2.6" fill="#1b1e2a"/>
+        <path d="M81 59 Q88 55 95 59" stroke="#1b1e2a" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path d="M105 59 Q112 55 119 59" stroke="#1b1e2a" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <!-- fone de ouvido grande -->
+        <path d="M66 74 Q64 36 100 34 Q136 36 134 74" stroke="#14161f" stroke-width="9" fill="none"/>
+        <rect x="56" y="62" width="17" height="34" rx="8" fill="#14161f"/>
+        <rect x="127" y="62" width="17" height="34" rx="8" fill="#14161f"/>
+        <circle cx="64.5" cy="79" r="5" fill="#e62117"/>
+        <circle cx="135.5" cy="79" r="5" fill="#e62117"/>
+        <!-- microfone -->
+        <path d="M132 94 Q126 108 110 108" stroke="#14161f" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+        <circle cx="108" cy="108" r="4.6" fill="#14161f"/>
+      </g>
+      <!-- mãozinha acenando -->
+      <g id="st-mao">
+        <path d="M148 150 L154 122" stroke="#37415c" stroke-width="13" stroke-linecap="round"/>
+        <circle cx="156" cy="116" r="9" fill="#f2c094"/>
+        <path d="M150 110 L148 100 M156 108 L156 97 M162 110 L165 100" stroke="#f2c094" stroke-width="4.5" stroke-linecap="round"/>
+      </g>
+    </g>
+  </svg>
+  <div id="streamer-fala"></div>
+</div>
+
+<div id="controles">
+  <button data-cena="0">1 🌹 Interfone</button>
+  <button data-cena="1">2 ❤️ Elevador</button>
+  <button data-cena="2">3 🐌 Gato</button>
+  <button data-cena="3">4 🦖 Vazamento</button>
+  <button data-cena="4">5 🦫 Churrasco</button>
+  <input id="chat-txt" placeholder="Digite um comentário de teste e aperte Enter">
+  <button id="btn-voz">🔇 Voz</button>
+</div>
+
+<script src="jogo.bundle.js"></script>
+</body>
+</html>
