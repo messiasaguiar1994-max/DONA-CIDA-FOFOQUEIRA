@@ -21,11 +21,14 @@ const origem = path.join(raiz, 'public', 'models');
 const destino = path.join(raiz, 'public', 'modelos');
 
 // Só o que o jogo usa de verdade. Fora de propósito (tamanho):
-// arvore_2/pinheiro_1 (arvore_1 varia escala/rotação/tom nas ilhas) e as
-// animações entediado/empolgado/vitoria/parado (fallback p/ clipes parecidos).
+// arvore_2/pinheiro_1 (arvore_1 varia escala/rotação/tom nas ilhas), as
+// animações entediado/empolgado/vitoria/parado (fallback p/ clipes
+// parecidos) e o menino/cabelo antigos com seus clipes de outro
+// esqueleto (correndo/andando_feliz/tropecando) — o personagem agora
+// é o Ortiz (Mixamo), com corrida_bebada/pulo_mutante/pulo_escudo.
 const INCLUIR = [
-  'menino', 'cabelo', 'arvore_1',
-  'anim/correndo', 'anim/andando_feliz', 'anim/tropecando',
+  'ortiz', 'arvore_1',
+  'anim/corrida_bebada', 'anim/pulo_mutante', 'anim/pulo_escudo',
   'anim/parado_feliz', 'anim/comemorando', 'anim/rindo', 'anim/palmas',
   'anim/susto', 'anim/equilibrando', 'anim/bravo',
   'anim/danca_galinha', 'anim/danca_samba', 'anim/danca_gangnam',

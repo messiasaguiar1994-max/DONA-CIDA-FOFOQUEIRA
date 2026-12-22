@@ -1,27 +1,23 @@
 {
- "menino": {
-  "bytes": 1326092,
-  "sha256": "bf62b832609406b3"
- },
- "cabelo": {
-  "bytes": 321632,
-  "sha256": "397b1f790bbb73cf"
+ "ortiz": {
+  "bytes": 1129236,
+  "sha256": "071154def0454570"
  },
  "arvore_1": {
   "bytes": 1181084,
   "sha256": "41dc7a9a2c8a5bc9"
  },
- "anim/correndo": {
-  "bytes": 53124,
-  "sha256": "f4db57c35b49f85f"
+ "anim/corrida_bebada": {
+  "bytes": 68556,
+  "sha256": "af4bf0292750b65b"
  },
- "anim/andando_feliz": {
-  "bytes": 54084,
-  "sha256": "4f1caad6049b2c2b"
+ "anim/pulo_mutante": {
+  "bytes": 83812,
+  "sha256": "b47ec32db43b00e3"
  },
- "anim/tropecando": {
-  "bytes": 55064,
-  "sha256": "855ad34ea4fc4f57"
+ "anim/pulo_escudo": {
+  "bytes": 31568,
+  "sha256": "4af10da660e43355"
  },
  "anim/parado_feliz": {
   "bytes": 171276,

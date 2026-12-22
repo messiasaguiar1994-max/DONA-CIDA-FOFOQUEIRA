@@ -15,15 +15,17 @@
 // Modelos 3D: os .glb da biblioteca vão EMBUTIDOS como texto base64 em
 // public/modelos/*.b64 (a ferramenta de push do GitHub só aceita texto);
 // o cliente baixa, decodifica e faz GLTFLoader.parse — ver carregaGLB64.
-// menino (homem_base_roupa_cinza, com cabelo preso ao esqueleto) é o
+// Ortiz (lutador mascarado roxo do Mixamo, já nasce gordão) é o
 // personagem; pecinhas são o fallback se algo falhar. Animações em
-// public/modelos/anim/*.b64; o que faltar cai no procedural. Para trocar
+// public/modelos/anim/*.b64 (esqueleto mixamorig* nativo: corrida
+// bêbada, pulo mutante e pulo de escudo vieram com ele; os outros
+// clipes da biblioteca também são Mixamo e tocam direto). Para trocar
 // um modelo: tools/empacota-modelos.mjs (ver README).
 // Engordar: deformação no shader do próprio modelo (barriga para a
 // frente, tronco/quadril/coxas/braços/bochechas alargando no espaço de
-// bind, antes do skinning) + leve abertura de ombros/quadril nos ossos
-// e roupa pintada por altura do vértice. Sem blobs acessórios por cima:
-// a barriga é o corpo dele, com a camiseta esticada sobre ela.
+// bind, antes do skinning) + leve abertura de ombros/quadril nos ossos.
+// Em 40 kg ele é o "magrinho dele"; em 130 kg, uma bola roxa. A cor
+// dos detalhes roxos (máscara/cinto/cueca) muda por fase no shader.
 //
 // Protocolo Socket.IO: cliente emite 'iniciar'/'tocou'/'cenaFim'/'comeu'/
 // 'teste*'; recebe 'status'/'papel'/'estado'/'peso'/'cena'/'fala'/'social'.
@@ -576,15 +578,15 @@ function textoFlutuante(texto, pos, cor = '#16a34a') {
 // ---------------------------------------------------------------- o menino
 // Estrutura: meninoG (posição no mundo) > corpoG (escala do peso/agachada)
 // > glbRoot (modelo da biblioteca, engordando no shader) ou pecinhas.
-// Paleta da roupa por fase (local: o mapa compartilhado segue mandando
-// nos nomes/limites das fases; aqui só a cor, com contraste contra a
-// grama e o céu — nada de verde chapado cobrindo o tronco).
+// Cor dos detalhes roxos do Ortiz (máscara/cinto/cueca/botas) por fase:
+// o roxo vai esquentando até virar rosa-choque na fase bola. O fallback
+// de pecinhas usa a mesma cor na camiseta/shorts.
 const PALETA_ROUPA = [
-  { camiseta: '#ff7a1a', short: '#1d4ed8' }, // magrinho: laranja + azul
-  { camiseta: '#ffb020', short: '#6d28d9' }, // barriguinha
-  { camiseta: '#ef4444', short: '#0369a1' }, // gordinho
-  { camiseta: '#ec4899', short: '#15803d' }, // gordão
-  { camiseta: '#9333ea', short: '#ea580c' }, // bola
+  { detalhe: '#7c3aed' }, // magrinho (para o padrão dele)
+  { detalhe: '#9333ea' }, // barriguinha
+  { detalhe: '#c026d3' }, // gordinho
+  { detalhe: '#db2777' }, // gordão
+  { detalhe: '#e11d78' }, // bola roxa/rosa
 ];
 const meninoG = new THREE.Group();
 const corpoG = new THREE.Group();
@@ -657,7 +659,7 @@ corpoG.add(pecinhas);
 const lancheMao = hamburguer(.5);
 lancheMao.visible = false;
 
-// --- GLB da biblioteca + cabelo + animações
+// --- GLB do Ortiz + animações
 const carregadorGLB = new GLTFLoader();
 // tela de carregamento simples: progresso no overlay inicial/status
 const carregamento = { feitos: 0, total: 0 };
@@ -756,12 +758,10 @@ function carregaGLB64(nome) {
 const glb = {
   root: null, ossos: {}, rest: {}, mixer: null, acoes: {},
   atual: null, overrideAte: 0, overrideNome: null, carregou: false,
-  // uniforms compartilhados do shader de engordar/roupa (mesmo objeto
-  // em todos os materiais do menino: corpo, rosto, olhos e cabelo)
+  // uniforms compartilhados do shader de engordar/detalhes do Ortiz
   uniforms: {
     uGordura: { value: 0 },
-    corCamiseta: { value: new THREE.Color(PALETA_ROUPA[0].camiseta) },
-    corShort: { value: new THREE.Color(PALETA_ROUPA[0].short) },
+    corDetalhe: { value: new THREE.Color(PALETA_ROUPA[0].detalhe) },
   },
   comQuadril: new Set(), // clipes que já trazem sobe-e-desce do quadril
 };
@@ -775,20 +775,17 @@ function normalizaGLB(obj, alturaAlvo) {
   obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return obj;
 }
-// Engordar + roupa no shader do próprio modelo (bind pose, 1,81 m):
-// - vértice deslocado ANTES do skinning, então a gordura acompanha os
-//   ossos em qualquer animação: barriga enorme para a frente, tronco/
-//   quadril/coxas/braços alargando, pescoço grosso, bochechas e papada.
-//   Em 130 kg ele vira uma bola com bracinhos e perninhas; a camiseta
-//   é pintada no mesmo mesh, esticada sobre a barriga, sem costura.
-// - roupa por altura do vértice: camiseta com manga curta, faixa e
-//   emblema no peito, shorts, tênis vermelho de sola branca. Pele do
-//   rosto/pescoço/antebraços/mãos/pernas preservada da textura.
-function injetaEngordar(material, comRoupa) {
+// Engordar no shader do próprio Ortiz (bind pose, 1,85 m, já gordão):
+// vértice deslocado ANTES do skinning, então a gordura acompanha os
+// ossos em qualquer animação. Em 130 kg: barriga enorme para a frente,
+// tronco/quadril/coxas/braços muito mais grossos, pescoço sumindo e
+// bochechas de máscara esticada — uma bola roxa de bracinhos/perninhas.
+// A cor dos detalhes roxos (máscara/cinto/cueca) muda por fase: pixels
+// onde o azul domina são repintados preservando o sombreamento.
+function injetaEngordar(material) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGordura = glb.uniforms.uGordura;
-    shader.uniforms.corCamiseta = glb.uniforms.corCamiseta;
-    shader.uniforms.corShort = glb.uniforms.corShort;
+    shader.uniforms.corDetalhe = glb.uniforms.corDetalhe;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         uniform float uGordura;
@@ -799,116 +796,91 @@ function injetaEngordar(material, comRoupa) {
           if (g < 0.001) return p;
           vec3 q = p;
           float ax = abs(p.x);
-          // tronco: barriga (frente), peito e quadril
-          float belly = gaussY(p.y, 1.03, 0.23);
-          float chest = gaussY(p.y, 1.33, 0.19);
-          float hips = gaussY(p.y, 0.89, 0.15);
-          float torso = smoothstep(0.78, 0.90, p.y) * (1.0 - smoothstep(1.45, 1.55, p.y))
-            * (1.0 - smoothstep(0.30, 0.44, ax));
-          q.x *= 1.0 + g * torso * (1.38 * belly + 0.72 * chest + 0.34 * hips);
-          q.z *= 1.0 + g * torso * (1.00 * belly + 0.52 * chest + 0.40 * hips);
-          q.z += g * 0.38 * belly * torso * smoothstep(-0.03, 0.09, p.z);
-          q.y -= g * 0.045 * belly * torso;
-          // pescoço grosso
-          float neck = gaussY(p.y, 1.52, 0.07) * (1.0 - smoothstep(0.10, 0.20, ax));
-          q.x *= 1.0 + g * 0.72 * neck;
-          q.z *= 1.0 + g * 0.40 * neck;
+          // tronco: barriga (frente), peito e quadril/cueca
+          float belly = gaussY(p.y, 1.00, 0.24);
+          float chest = gaussY(p.y, 1.28, 0.20);
+          float hips = gaussY(p.y, 0.80, 0.16);
+          float torso = smoothstep(0.66, 0.80, p.y) * (1.0 - smoothstep(1.42, 1.54, p.y))
+            * (1.0 - smoothstep(0.34, 0.50, ax));
+          q.x *= 1.0 + g * torso * (0.58 * belly + 0.30 * chest + 0.34 * hips);
+          q.z *= 1.0 + g * torso * (0.55 * belly + 0.26 * chest + 0.32 * hips);
+          q.z += g * 0.20 * belly * torso * smoothstep(-0.02, 0.12, p.z);
+          q.y -= g * 0.05 * belly * torso;
+          // pescoço grosso sumindo entre ombros e máscara
+          float neck = gaussY(p.y, 1.50, 0.08) * (1.0 - smoothstep(0.12, 0.24, ax));
+          q.x *= 1.0 + g * 0.45 * neck;
+          q.z *= 1.0 + g * 0.50 * neck;
           // pernas: coxa e panturrilha grossas, pés afastando
-          float legMask = (1.0 - smoothstep(0.92, 1.02, p.y)) * smoothstep(0.015, 0.07, ax);
-          float legGain = g * legMask * (1.55 * gaussY(p.y, 0.72, 0.25) + 0.95 * gaussY(p.y, 0.36, 0.20));
-          float cx = sign(p.x) * 0.11;
+          float legMask = (1.0 - smoothstep(0.84, 0.96, p.y)) * smoothstep(0.02, 0.08, ax);
+          float legGain = g * legMask * (0.80 * gaussY(p.y, 0.60, 0.26) + 0.50 * gaussY(p.y, 0.30, 0.20));
+          float cx = sign(p.x) * 0.136;
           float legX = cx + (p.x - cx) * (1.0 + legGain);
           q.x = sign(p.x) * max(abs(q.x), abs(legX));
           q.z *= 1.0 + legGain * 0.85;
-          q.x += sign(p.x) * g * 0.085 * legMask * (1.0 - smoothstep(0.55, 0.95, p.y));
-          // braços (bind horizontal em y~1,44): braço e antebraço grossos
-          float armMask = smoothstep(0.22, 0.32, ax) * (1.0 - smoothstep(0.78, 0.92, ax))
-            * gaussY(p.y, 1.44, 0.17);
-          float upper = 1.0 - smoothstep(0.48, 0.62, ax);
-          float armGain = g * armMask * (1.55 * upper + 0.85 * (1.0 - upper));
-          q.y = 1.44 + (q.y - 1.44) * (1.0 + armGain);
-          q.z = -0.04 + (q.z + 0.04) * (1.0 + armGain);
-          // cabeça: bochechas grandes e papada (olhos/cabelo acompanham)
-          float head = smoothstep(1.50, 1.58, p.y);
-          q.x *= 1.0 + g * head * (0.36 + 0.52 * gaussY(p.y, 1.63, 0.075));
-          q.z = 0.01 + (q.z - 0.01) * (1.0 + g * head * 0.22);
-          q.z += g * 0.035 * gaussY(p.y, 1.55, 0.05) * smoothstep(0.02, 0.09, p.z);
+          q.x += sign(p.x) * g * 0.09 * legMask * (1.0 - smoothstep(0.45, 0.85, p.y));
+          // braços (bind horizontal em y~1,48): braço e antebraço grossos,
+          // mão quase sem crescer (bracinho de bola)
+          float armMask = smoothstep(0.26, 0.38, ax) * (1.0 - smoothstep(0.92, 1.08, ax))
+            * gaussY(p.y, 1.48, 0.20);
+          float upper = 1.0 - smoothstep(0.55, 0.72, ax);
+          float armGain = g * armMask * (1.10 * upper + 0.60 * (1.0 - upper));
+          q.x += sign(p.x) * g * 0.13 * armMask; // braços afastam da barriga
+          q.y = 1.48 + (q.y - 1.48) * (1.0 + armGain);
+          q.z = 0.05 + (q.z - 0.05) * (1.0 + armGain);
+          // cabeça/máscara: bochechas grandes e papada
+          float head = smoothstep(1.50, 1.60, p.y);
+          q.x *= 1.0 + g * head * (0.16 + 0.30 * gaussY(p.y, 1.62, 0.09));
+          q.z = 0.06 + (q.z - 0.06) * (1.0 + g * head * 0.25);
+          q.z += g * 0.04 * gaussY(p.y, 1.55, 0.06) * smoothstep(0.04, 0.12, p.z);
           return q;
         }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vBindPos = position;
         transformed = engorda(position);`);
-    if (comRoupa) {
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>
-          varying vec3 vBindPos;
-          uniform vec3 corCamiseta;
-          uniform vec3 corShort;`)
-        .replace('#include <map_fragment>', `#include <map_fragment>
-          {
-            float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-            float ax = abs(vBindPos.x);
-            float y = vBindPos.y;
-            // camiseta: tronco + manga curta (antebraço e mão são pele)
-            float troncoCam = smoothstep(0.98, 1.04, y) * (1.0 - smoothstep(1.47, 1.53, y))
-              * (1.0 - smoothstep(0.28, 0.38, ax));
-            float manga = smoothstep(0.24, 0.32, ax) * (1.0 - smoothstep(0.46, 0.56, ax))
-              * smoothstep(1.30, 1.38, y) * (1.0 - smoothstep(1.52, 1.58, y));
-            float camiseta = max(troncoCam, manga);
-            // shorts até o meio da coxa (perna abaixo é pele)
-            float shorts = smoothstep(0.60, 0.66, y) * (1.0 - smoothstep(0.97, 1.03, y))
-              * (1.0 - smoothstep(0.30, 0.40, ax));
-            diffuseColor.rgb = mix(diffuseColor.rgb, corShort * (0.42 + lum * 1.25), shorts * 0.94);
-            diffuseColor.rgb = mix(diffuseColor.rgb, corCamiseta * (0.42 + lum * 1.25), camiseta * 0.94);
-            // faixa branca na barra da camiseta
-            float faixa = smoothstep(1.00, 1.02, y) * (1.0 - smoothstep(1.06, 1.08, y))
-              * (1.0 - smoothstep(0.28, 0.38, ax));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96), faixa * 0.9);
-            // emblema redondo no peito, só na frente
-            float dEmb = length(vec2(vBindPos.x, (y - 1.30) * 1.15));
-            float frente = smoothstep(0.05, 0.10, vBindPos.z);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.93, 0.78),
-              (1.0 - smoothstep(0.10, 0.115, dEmb)) * frente * 0.95);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.35, 0.10),
-              (1.0 - smoothstep(0.055, 0.07, dEmb)) * frente * 0.9);
-            // tênis vermelho de sola branca
-            float tenis = 1.0 - smoothstep(0.11, 0.15, y);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.16, 0.14) * (0.5 + lum), tenis * 0.9);
-            float sola = 1.0 - smoothstep(0.035, 0.055, y);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95), sola * 0.95);
-          }`);
-    }
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 corDetalhe;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          // detalhes roxos do Ortiz: azul dominando e saturado
+          vec3 c = diffuseColor.rgb;
+          float lum = dot(c, vec3(0.299, 0.587, 0.114));
+          float roxo = smoothstep(0.04, 0.16, c.b - c.g) * smoothstep(0.02, 0.14, c.b - c.r * 0.55)
+            * smoothstep(0.03, 0.12, c.b - lum);
+          diffuseColor.rgb = mix(c, corDetalhe * (0.30 + lum * 1.9), roxo * 0.92);
+        }`);
   };
-  material.customProgramCacheKey = () => (comRoupa ? 'menino-roupa-gordo' : 'menino-gordo');
+  material.customProgramCacheKey = () => 'ortiz-gordo';
   material.needsUpdate = true;
 }
 async function carregaMeninoGLB() {
-  const gltf = await carregaGLB64('menino');
+  const gltf = await carregaGLB64('ortiz');
   if (!gltf) {
-    console.warn('[menino-lanche] modelo do menino NAO carregou: usando humano de pecinhas');
-    progressoCarregamento(0, 1 + Object.keys(CLIPES).length); return;
+    console.warn('[menino-lanche] modelo do Ortiz NAO carregou: usando humano de pecinhas');
+    progressoCarregamento(0, Object.keys(CLIPES).length); return;
   }
-  console.log('[menino-lanche] modelo humano carregado');
+  console.log('[menino-lanche] Ortiz carregado');
   {
     const modelo = normalizaGLB(gltf.scene, 2.05);
     modelo.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     modelo.traverse((o) => {
       if (o.isBone) {
-        glb.ossos[o.name] = o;
-        glb.rest[o.name] = o.quaternion.clone();
+        // ossos vêm como "mixamorig:Hips"; sem os dois-pontos para casar
+        // com os nomes das trilhas que o GLTFLoader gera
+        const nome = o.name.replace(/:/g, '');
+        glb.ossos[nome] = o;
+        glb.rest[nome] = o.quaternion.clone();
       }
       if (o.isMesh && o.material) {
-        // corpo ganha roupa pintada; rosto/olhos/sobrancelhas só engordam
-        injetaEngordar(o.material, o.material.name === 'MI_Superhero_Male');
-        if (o.name === 'Eyebrows') o.material.color = new THREE.Color(0x7a4a28);
-        if (o.material.roughness !== undefined) o.material.roughness = .68;
+        injetaEngordar(o.material);
+        if (o.material.roughness !== undefined) o.material.roughness = .62;
       }
     });
-    glb.pelvisRestPos = glb.ossos.pelvis ? glb.ossos.pelvis.position.clone() : null;
-    if (glb.ossos.hand_r) {
-      lancheMao.position.set(0, .02, .10);
+    glb.pelvisRestPos = glb.ossos.mixamorigHips ? glb.ossos.mixamorigHips.position.clone() : null;
+    if (glb.ossos.mixamorigRightHand) {
+      lancheMao.position.set(0, .10, .02);
       lancheMao.rotation.set(2.55, 0, .35);
-      glb.ossos.hand_r.add(lancheMao);
+      glb.ossos.mixamorigRightHand.add(lancheMao);
     }
     glb.root = modelo;
     glb.mixer = new THREE.AnimationMixer(modelo);
@@ -916,42 +888,19 @@ async function carregaMeninoGLB() {
     pecinhas.visible = false;
     glb.carregou = true;
     aplicaPesoVisual(true);
-    carregaCabelo();
     carregaAnimacoes();
   }
 }
-async function carregaCabelo() {
-  const gltf = await carregaGLB64('cabelo');
-  if (!gltf) return;
-  {
-    // mesmo esqueleto/bind pose do menino: reusa o mesh e liga no esqueleto dele
-    let cabelo = null;
-    gltf.scene.traverse((o) => { if (o.isSkinnedMesh) cabelo = o; });
-    const corpoMesh = [];
-    glb.root.traverse((o) => { if (o.isSkinnedMesh) corpoMesh.push(o); });
-    if (!cabelo || !corpoMesh.length) return;
-    const clone = cloneSkinned(gltf.scene);
-    let cabeloClone = null;
-    clone.traverse((o) => { if (o.isSkinnedMesh) cabeloClone = o; });
-    if (!cabeloClone) return;
-    // bindMatrix explícita: sem ela o bind() recalcula os inversos do
-    // esqueleto compartilhado na pose atual e deforma o corpo inteiro
-    cabeloClone.bind(corpoMesh[0].skeleton, corpoMesh[0].bindMatrix);
-    cabeloClone.castShadow = true; cabeloClone.frustumCulled = false;
-    if (cabeloClone.material) {
-      cabeloClone.material = cabeloClone.material.clone();
-      // a textura do cabelo é cinza-clara: o tint castanho dá a cor real
-      cabeloClone.material.color = new THREE.Color(0x7a4a28);
-      injetaEngordar(cabeloClone.material, false); // acompanha a cabeça gorda
-    }
-    glb.root.add(cabeloClone);
-  }
-}
-// clipes: nome do estado -> arquivo. O que não existir cai no procedural.
-// Fora do pacote base64 por tamanho: entediado/empolgado/vitoria/parado
-// (os usos caem em comemorando/parado_feliz). Ver tools/empacota-modelos.mjs.
+// clipes: nome do estado -> arquivo. O Ortiz e os clipes são todos do
+// esqueleto Mixamo (mixamorig*), então tocam direto, sem retarget.
+// Corrida bêbada/pulo mutante/pulo de escudo vieram com o Ortiz; os
+// demais são da biblioteca. Fora do pacote por tamanho: entediado/
+// empolgado/vitoria/parado (fallback p/ clipes parecidos) e os antigos
+// correndo/andando_feliz/tropecando (esqueleto do menino anterior;
+// os usos caem na corrida bêbada via APELIDOS_ANIM).
 const CLIPES = {
-  correndo: 'correndo', andando_feliz: 'andando_feliz', tropecando: 'tropecando',
+  corrida_bebada: 'corrida_bebada', pulo_mutante: 'pulo_mutante',
+  pulo_escudo: 'pulo_escudo',
   parado_feliz: 'parado_feliz',
   comemorando: 'comemorando', rindo: 'rindo', palmas: 'palmas',
   susto: 'susto', equilibrando: 'equilibrando', bravo: 'bravo',
@@ -959,74 +908,53 @@ const CLIPES = {
   caindo: 'caindo_no_ar', aterrissando: 'aterrissando', aterrissando_pesado: 'aterrissando_pesado',
   escorregando: 'escorregando', levantando: 'levantando',
 };
+const APELIDOS_ANIM = {
+  correndo: 'corrida_bebada', andando_feliz: 'corrida_bebada',
+  tropecando: 'corrida_bebada',
+};
 const DANCAS = ['danca_galinha', 'danca_samba', 'danca_gangnam'];
-// Parte dos clipes da biblioteca vem no esqueleto Mixamo (mixamorig*),
-// que NÃO existe no menino — sem converter, ele fica em pose de T.
-// Converte cada trilha: q_alvo(t) = q_repouso_alvo * q_repouso_fonte^-1
-// * q_fonte(t), com os repousos padrão do Mixamo em T-pose.
-const MAPA_MIXAMO = {
-  mixamorigHips: 'pelvis', mixamorigSpine: 'spine_01', mixamorigSpine1: 'spine_02',
-  mixamorigSpine2: 'spine_03', mixamorigNeck: 'neck_01', mixamorigHead: 'Head',
-  mixamorigLeftArm: 'upperarm_l', mixamorigLeftForeArm: 'lowerarm_l', mixamorigLeftHand: 'hand_l',
-  mixamorigRightArm: 'upperarm_r', mixamorigRightForeArm: 'lowerarm_r', mixamorigRightHand: 'hand_r',
-  mixamorigLeftUpLeg: 'thigh_l', mixamorigLeftLeg: 'calf_l', mixamorigLeftFoot: 'foot_l',
-  mixamorigLeftToeBase: 'ball_l',
-  mixamorigRightUpLeg: 'thigh_r', mixamorigRightLeg: 'calf_r', mixamorigRightFoot: 'foot_r',
-  mixamorigRightToeBase: 'ball_r',
+// Os clipes já são Mixamo nativos como o Ortiz: as rotações tocam
+// direto. Só a trilha de posição do quadril precisa normalizar: os
+// clipes da biblioteca vêm em centímetros (quadril em pé ~103) e os do
+// Ortiz em metros (~0,67), com deslocamento horizontal gravado (a
+// corrida anda 4 m, o pulo de escudo voa 2,2 m para a frente). Quem
+// desloca é o piloto/cena; do clipe fica o sobe-e-desce e o balanço,
+// reescalados para a altura de quadril do Ortiz (0,776 em bind).
+// base: altura do quadril "em pé" no clipe; fatorY amortece o voo
+// quando o arco do piloto já levanta o corpo (pulo mutante).
+const QUADRIL_CLIPE = {
+  corrida_bebada: { base: .67 }, pulo_mutante: { base: .67, fatorY: .35 },
+  pulo_escudo: { base: .71, fatorY: .75 },
+  equilibrando: { base: 172 }, susto: { base: .51 },
 };
-// repouso local padrão do Mixamo (identidade, exceto pernas/pés)
-const REPOUSO_MIXAMO = {
-  mixamorigLeftArm: [0, 0, .7071, .7071], mixamorigRightArm: [0, 0, -.7071, .7071],
-  mixamorigLeftUpLeg: [0, 0, 1, 0], mixamorigRightUpLeg: [0, 0, 1, 0],
-  mixamorigLeftFoot: [.55, 0, 0, .835], mixamorigRightFoot: [.55, 0, 0, .835],
-  mixamorigLeftToeBase: [.335, 0, 0, .942], mixamorigRightToeBase: [.335, 0, 0, .942],
-};
-// altura de quadril "em pé" de cada clipe (cm): o padrão Mixamo é ~103,
-// mas equilibrando foi gravado em cima de uma viga (~172). Sem normalizar
-// por essa base, o sobe-e-desce do quadril afunda ou flutua o menino.
-const BASE_QUADRIL = { equilibrando: 172 };
-function converteClipeMixamo(clip, nome) {
-  if (!clip.tracks.some((t) => t.name.startsWith('mixamorig'))) return clip;
+function normalizaClipe(clip, nome) {
+  const repouso = glb.pelvisRestPos;
   const trilhas = [];
-  const qFonte = new THREE.Quaternion(), qAlvo = new THREE.Quaternion();
   const mediana = (arr) => { const a = [...arr].sort((x, y) => x - y); return a[Math.floor(a.length / 2)] || 0; };
   for (const trilha of clip.tracks) {
-    const [ossoFonte, prop] = [trilha.name.slice(0, trilha.name.lastIndexOf('.')),
-      trilha.name.slice(trilha.name.lastIndexOf('.') + 1)];
-    const ossoAlvo = MAPA_MIXAMO[ossoFonte];
-    if (!ossoAlvo || !glb.ossos[ossoAlvo]) continue; // ombros/dedos: ficam no repouso
-    if (prop === 'position') {
-      // sobe-e-desce e balanço lateral do quadril (cm -> m), normalizados
-      // pela altura em pé do clipe e limitados; quem anda é o piloto.
-      // Eixos locais da pelvis: x lateral, y para trás, z para cima.
-      if (ossoFonte !== 'mixamorigHips') continue;
-      const v = trilha.values;
-      const ys = []; for (let i = 1; i < v.length; i += 3) ys.push(v[i]);
-      if (Math.max(...ys) < 3) continue; // clipe em metros (susto): sem quadril
-      const repouso = glb.ossos.pelvis.position;
-      const baseY = BASE_QUADRIL[nome] || 103;
-      const medX = mediana(Array.from({ length: v.length / 3 }, (_, i) => v[i * 3]));
-      const medZ = mediana(Array.from({ length: v.length / 3 }, (_, i) => v[i * 3 + 2]));
-      const valores = new Float32Array(v.length);
-      for (let i = 0; i < v.length; i += 3) {
-        valores[i] = repouso.x + clamp((v[i] - medX) * .01, -.25, .25);
-        valores[i + 1] = repouso.y - clamp((v[i + 2] - medZ) * .01, -.15, .15);
-        valores[i + 2] = repouso.z + clamp((v[i + 1] - baseY) * .01, -.5, .18);
-      }
-      trilhas.push(new THREE.VectorKeyframeTrack('pelvis.position', trilha.times, valores));
-    } else if (prop === 'quaternion') {
-      const repousoAlvo = glb.rest[ossoAlvo] || new THREE.Quaternion();
-      const repousoFonte = new THREE.Quaternion(...(REPOUSO_MIXAMO[ossoFonte] || [0, 0, 0, 1])).invert();
-      const v = trilha.values, valores = new Float32Array(v.length);
-      for (let i = 0; i < v.length; i += 4) {
-        qFonte.set(v[i], v[i + 1], v[i + 2], v[i + 3]);
-        qAlvo.copy(repousoAlvo).multiply(repousoFonte).multiply(qFonte).normalize();
-        valores.set([qAlvo.x, qAlvo.y, qAlvo.z, qAlvo.w], i);
-      }
-      trilhas.push(new THREE.QuaternionKeyframeTrack(`${ossoAlvo}.quaternion`, trilha.times, valores));
+    const corte = trilha.name.lastIndexOf('.');
+    const osso = trilha.name.slice(0, corte).replace(/:/g, '');
+    const prop = trilha.name.slice(corte + 1);
+    if (!glb.ossos[osso]) continue;
+    if (prop !== 'position') {
+      trilhas.push(new THREE.QuaternionKeyframeTrack(`${osso}.quaternion`, trilha.times, trilha.values));
+      continue;
     }
+    if (osso !== 'mixamorigHips' || !repouso) continue;
+    const cfg = QUADRIL_CLIPE[nome] || { base: 103 };
+    const escala = repouso.y / cfg.base;
+    const fatorY = cfg.fatorY ?? 1;
+    const v = trilha.values;
+    const medX = mediana(Array.from({ length: v.length / 3 }, (_, i) => v[i * 3]));
+    const medZ = mediana(Array.from({ length: v.length / 3 }, (_, i) => v[i * 3 + 2]));
+    const valores = new Float32Array(v.length);
+    for (let i = 0; i < v.length; i += 3) {
+      valores[i] = repouso.x + clamp((v[i] - medX) * escala, -.3, .3);
+      valores[i + 1] = repouso.y + clamp((v[i + 1] - cfg.base) * escala * fatorY, -.58, .42);
+      valores[i + 2] = repouso.z + clamp((v[i + 2] - medZ) * escala, -.3, .3);
+    }
+    trilhas.push(new THREE.VectorKeyframeTrack('mixamorigHips.position', trilha.times, valores));
   }
-  console.log(`[menino-lanche] clipe "${clip.name}" convertido do Mixamo (${trilhas.length} trilhas)`);
   return new THREE.AnimationClip(clip.name, clip.duration, trilhas);
 }
 async function carregaAnimacoes() {
@@ -1037,20 +965,28 @@ async function carregaAnimacoes() {
     {
       let clip = g.animations && g.animations[0];
       if (!clip || !glb.mixer) return;
-      clip = converteClipeMixamo(clip, nome);
-      // mantém a trilha do quadril: é ela que dá o sobe-e-desce natural
-      // (agachada do pouso, balanço da dança); sem ela ele desliza rígido
-      if (clip.tracks.some((t) => t.name === 'pelvis.position')) glb.comQuadril.add(nome);
+      clip = normalizaClipe(clip, nome);
+      // mantém a trilha do quadril normalizada: é ela que dá o
+      // sobe-e-desce natural (agachada do pouso, balanço da dança)
+      if (clip.tracks.some((t) => t.name === 'mixamorigHips.position')) glb.comQuadril.add(nome);
       const acao = glb.mixer.clipAction(clip);
       acao.enabled = true;
       glb.acoes[nome] = acao;
     }
   }));
+  if (PARAM.foto === 'pulo') {
+    tocaAnim('pulo_mutante', { segundos: 9999, loop: false, fade: 0, inicio: 1.55 });
+  } else if (PARAM.foto === 'correndo') {
+    tocaAnim('corrida_bebada', { segundos: 9999, fade: 0, inicio: .8 });
+  } else if (PARAM.foto) {
+    tocaAnim('parado_feliz', { segundos: 9999, fade: 0, inicio: 1.2 });
+  }
 }
 // troca de animação com crossfade; override segura por `segundos`;
 // `inicio` (segundos dentro do clipe) pula a parte que não serve —
 // ex.: aterrissando começa caindo de 3 m, mas ele já pousou
 function tocaAnim(nome, { loop = true, segundos = 0, timeScale = 1, fade = .35, inicio = 0 } = {}) {
+  nome = APELIDOS_ANIM[nome] || nome;
   const acao = glb.acoes[nome];
   if (!acao) return false;
   if (segundos > 0) { glb.overrideAte = performance.now() + segundos * 1000; glb.overrideNome = nome; }
@@ -1067,7 +1003,7 @@ function tocaAnim(nome, { loop = true, segundos = 0, timeScale = 1, fade = .35, 
   glb.atual = nome;
   return true;
 }
-const temAnim = (nome) => !!glb.acoes[nome];
+const temAnim = (nome) => !!glb.acoes[APELIDOS_ANIM[nome] || nome];
 function dancaSorteada(segundos = 3.2) {
   const disponiveis = DANCAS.filter(temAnim);
   if (disponiveis.length) return tocaAnim(sorteia(disponiveis), { segundos, timeScale: 1.15 });
@@ -1099,9 +1035,9 @@ async function carregaArvoreGLB() {
     if (arv.userData.pecas) arv.userData.pecas.visible = false;
   });
 }
-// total do progresso: menino + cabelo + clipes + árvore (cada carregaGLB64
-// conta a sua fração; se o menino falhar, cabelo/clipes são pulados)
-progressoCarregamento(2 + Object.keys(CLIPES).length + 1, 0);
+// total do progresso: Ortiz + clipes + árvore (cada carregaGLB64 conta
+// a sua fração; se o Ortiz falhar, os clipes são pulados)
+progressoCarregamento(1 + Object.keys(CLIPES).length + 1, 0);
 carregaMeninoGLB();
 carregaArvoreGLB();
 
@@ -1116,26 +1052,24 @@ function aplicaPesoVisual(forca = false) {
   if (faseIdx !== menino.faseVisual || forca) {
     menino.faseVisual = faseIdx;
     const cor = PALETA_ROUPA[faseIdx] || PALETA_ROUPA[0];
-    glb.uniforms.corCamiseta.value.set(cor.camiseta);
-    glb.uniforms.corShort.value.set(cor.short);
+    glb.uniforms.corDetalhe.value.set(cor.detalhe);
     const p = pecinhas.userData.partes;
-    p.peito.material.color.set(cor.camiseta);
-    p.barriga.material.color.set(cor.camiseta);
-    p.mangaE.material.color.set(cor.camiseta);
-    p.mangaD.material.color.set(cor.camiseta);
-    p.shorts.material.color.set(cor.short);
+    p.peito.material.color.set(cor.detalhe);
+    p.barriga.material.color.set(cor.detalhe);
+    p.mangaE.material.color.set(cor.detalhe);
+    p.mangaD.material.color.set(cor.detalhe);
+    p.shorts.material.color.set(cor.detalhe);
   }
-  // ossos: só abrir ombros/quadril de leve para acompanhar o volume e
-  // deixar a cabeça maior (proporção de menino, não de adulto).
+  // ossos: só abrir ombros/quadril de leve para acompanhar o volume.
   // Quem engorda de verdade é o shader — escalar osso distorce o esqueleto.
   if (glb.carregou) {
     const escalaOsso = (nome, sx, sy, sz) => {
       const o = glb.ossos[nome];
       if (o) o.scale.set(sx, sy, sz);
     };
-    escalaOsso('spine_03', 1 + .16 * g, 1, 1 + .08 * g);
-    escalaOsso('pelvis', 1 + .14 * g, 1, 1 + .08 * g);
-    escalaOsso('Head', 1.16 + .10 * g, 1.12 + .04 * g, 1.14 + .06 * g);
+    escalaOsso('mixamorigSpine2', 1 + .14 * g, 1, 1 + .08 * g);
+    escalaOsso('mixamorigHips', 1 + .12 * g, 1, 1 + .08 * g);
+    escalaOsso('mixamorigHead', 1 + .08 * g, 1 + .03 * g, 1 + .05 * g);
   }
   // pecinhas (fallback): barriga e bochechas crescem bem mais que o resto
   const p = pecinhas.userData.partes;
@@ -1472,11 +1406,13 @@ function pouso(plat, forca = 1) {
   if (gordura() > .32) somRange();
   menino.agacha = .32;
   const pesado = menino.faseVisual >= 3;
-  // amortecimento do pouso: entra já na agachada do clipe e levanta
-  const pousoAnim = pesado
-    ? tocaAnim('aterrissando_pesado', { segundos: 1.05, timeScale: 1.25, loop: false, fade: .14 })
-    : tocaAnim('aterrissando', { segundos: .95, timeScale: 1.35, loop: false, fade: .14, inicio: .42 });
-  if (!pousoAnim) tocaAnim('aterrissando', { segundos: .95, timeScale: 1.35, loop: false, fade: .14, inicio: .42 });
+  // o pulo mutante já termina pousando e levantando; pesado ganha o
+  // reforço da aterrissagem pesada por cima do fim do clipe
+  if (pesado) {
+    tocaAnim('aterrissando_pesado', { segundos: 1.05, timeScale: 1.25, loop: false, fade: .14 });
+  } else if (!temAnim('pulo_mutante')) {
+    tocaAnim('aterrissando', { segundos: .95, timeScale: 1.35, loop: false, fade: .14, inicio: .42 });
+  }
   if (gordura() > .62 && Math.random() < .45) {
     setTimeout(() => tocaAnim('equilibrando', { segundos: 1.6, timeScale: 1.15 }), 650);
   }
@@ -1500,15 +1436,19 @@ function iniciaPulo(alvo) {
   menino.para.set(alvo.g.position.x - .25, alvo.baseY, alvo.g.position.z + .1);
   menino.platAlvo = alvo;
   const dist = menino.de.distanceTo(menino.para);
-  menino.durPulo = (.78 + dist * .06) * (1 + gordura() * .45);
-  menino.alturaPulo = 1.35 - gordura() * .35;
+  // duração casada com o clipe do pulo mutante (agacha, voa, pousa):
+  // ele demora mais e voa mais baixo conforme engorda
+  menino.durPulo = (1.5 + dist * .07) * (1 + gordura() * .4);
+  menino.alturaPulo = 1.15 - gordura() * .3;
   menino.estado = 'pulando';
   menino.tEstado = 0;
   menino.agacha = .22;
   somPulo();
-  // base calma + pose de pulo procedural por fase do arco (overlayPulo):
-  // nada de "correndo no ar" com as pernas pedalando sem chão
-  tocaAnim('parado_feliz', { segundos: menino.durPulo, timeScale: .7, fade: .18 });
+  const acaoPulo = glb.acoes.pulo_mutante;
+  const tsPulo = acaoPulo ? acaoPulo.getClip().duration / menino.durPulo : 1;
+  if (!tocaAnim('pulo_mutante', { segundos: menino.durPulo, timeScale: tsPulo, loop: false, fade: .18 })) {
+    tocaAnim('parado_feliz', { segundos: menino.durPulo, timeScale: .7, fade: .18 });
+  }
 }
 function atualizaPiloto(dt) {
   if (PARAM.foto) return; // print de validação: pose congelada
@@ -1935,7 +1875,10 @@ function iniciaFesta() {
   festaRodando = { t: 0, feito: new Set(), plat: menino.platAtual, baseY: menino.platAtual.baseY };
   document.body.classList.add('cena-ativa');
   somFanfarra(); somFesta(); confeteDOM(160);
-  if (!tocaAnim('comemorando', { segundos: 3.1, timeScale: 1.1 })) dancaSorteada(3.1);
+  // pulo de escudo abre a festa; se faltar, comemora direto
+  if (!tocaAnim('pulo_escudo', { segundos: .95, timeScale: 1.05, loop: false, fade: .15 })) {
+    if (!tocaAnim('comemorando', { segundos: 3.1, timeScale: 1.1 })) dancaSorteada(3.1);
+  }
   mostraStatus('ELE VIROU O GORDÃO! 🎉', true, 6000);
 }
 function atualizaFesta(dt) {
@@ -1943,7 +1886,10 @@ function atualizaFesta(dt) {
   if (!f) return;
   f.t += dt;
   const uma = (chave, cond, fn) => umaVez(f, chave, cond, fn);
-  uma('danca', f.t > 1.6, () => { dancaSorteada(1.8); confeteDOM(90); somFesta(); });
+  uma('comemora', f.t > .95, () => {
+    if (!tocaAnim('comemorando', { segundos: 2.2, timeScale: 1.1 })) dancaSorteada(2.2);
+  });
+  uma('danca', f.t > 1.9, () => { dancaSorteada(1.8); confeteDOM(90); somFesta(); });
   uma('range', f.t > 3.1, () => {
     somRange();
     tocaAnim('equilibrando', { segundos: 1, timeScale: 1.3 });
@@ -2056,7 +2002,7 @@ function animBase() {
   if (festaRodando || cenaRodando) return;
   const f = gordura();
   if (menino.estado === 'pulando') {
-    tocaAnim('parado_feliz', { timeScale: .7 }); // pose vem do overlayPulo
+    if (!temAnim('pulo_mutante')) tocaAnim('parado_feliz', { timeScale: .7 });
   } else if (menino.estado === 'comendo' || performance.now() < menino.felizAte) {
     tocaAnim('parado_feliz', { timeScale: 1.05 });
   } else if (menino.faseVisual >= 2) {
@@ -2065,12 +2011,9 @@ function animBase() {
     tocaAnim('parado_feliz', { timeScale: .9 });
   }
 }
-// Overlay procedural sobre o GLB, aplicado após o mixer. Eixos locais
-// conferidos no esqueleto: spine/Head x+ inclina para a frente;
-// upperarm x+ joga o braço para a frente, z+ levanta o esquerdo e
-// abaixa o direito (levantar os dois = l z+, r z-); lowerarm x+ dobra
-// o cotovelo; thigh x- perna para a frente, x+ para trás; calf x+
-// dobra o joelho; clavicle x+ encolhe o ombro para cima.
+// Overlay procedural sobre o GLB, aplicado após o mixer (ossos Mixamo).
+// Só respiração, comer, abraço, fala e queda de reserva: pulo, corrida
+// e cenas vêm dos clipes de verdade.
 const _euler = new THREE.Euler();
 const _quat = new THREE.Quaternion();
 function giraOsso(nome, x, y, z) {
@@ -2079,81 +2022,41 @@ function giraOsso(nome, x, y, z) {
   _quat.setFromEuler(_euler.set(x, y, z));
   o.quaternion.multiply(_quat);
 }
-const suave = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
-// pose de pulo por fase do arco: impulsão de pernas trocadas, joelhos
-// encolhidos no topo, pernas e braços preparando o pouso na descida
-function overlayPulo(k) {
-  const chaves = [
-    // k, braçoZ, braçoX, cotovelo, coxaL, joelhoL, coxaR, joelhoR, troncoX
-    [0.00, 2.05, .25, .35, -.75, .55, .55, .90, -.08],
-    [0.35, 1.85, .40, .45, -.85, .95, -.25, 1.05, .02],
-    [0.55, 1.55, .55, .55, -.95, 1.25, -.95, 1.25, .08],
-    [0.80, .80, .95, .35, -.45, .45, -.35, .40, .18],
-    [1.00, .55, 1.05, .25, -.38, .35, -.38, .35, .22],
-  ];
-  let a = chaves[0], b = chaves[chaves.length - 1];
-  for (let i = 0; i < chaves.length - 1; i++) {
-    if (k >= chaves[i][0] && k <= chaves[i + 1][0]) { a = chaves[i]; b = chaves[i + 1]; break; }
-  }
-  const m = suave(a[0], b[0], k);
-  const v = a.map((x, i) => lerp(x, b[i], m));
-  const w = suave(0, .14, k); // entra suave na impulsão
-  giraOsso('upperarm_l', v[2] * w, 0, v[1] * w);
-  giraOsso('upperarm_r', v[2] * w, 0, -v[1] * w);
-  giraOsso('lowerarm_l', v[3] * w, 0, 0);
-  giraOsso('lowerarm_r', v[3] * w, 0, 0);
-  giraOsso('thigh_l', v[4] * w, 0, 0);
-  giraOsso('calf_l', v[5] * w, 0, 0);
-  giraOsso('thigh_r', v[6] * w, 0, 0);
-  giraOsso('calf_r', v[7] * w, 0, 0);
-  giraOsso('spine_02', v[8] * w, 0, 0);
-  giraOsso('Head', -v[8] * .55 * w, 0, 0);
-}
 function overlayProcedural(t) {
   if (!glb.carregou) return;
-  // respiração e ombros vivos (os clipes Mixamo não trazem clavícula)
   const respira = Math.sin(t * 1.9);
-  giraOsso('spine_03', respira * .022, 0, 0);
-  giraOsso('clavicle_l', .03 + respira * .028, 0, 0);
-  giraOsso('clavicle_r', .03 + respira * .028, 0, 0);
-  if (glb.atual === 'correndo' || glb.atual === 'andando_feliz') {
-    const passo = Math.sin(t * 10.5);
-    giraOsso('clavicle_l', passo * .07, 0, 0);
-    giraOsso('clavicle_r', -passo * .07, 0, 0);
-    giraOsso('spine_02', 0, passo * .055, 0);
-  }
-  if (menino.estado === 'pulando' && !cenaRodando && !festaRodando) {
-    overlayPulo(clamp(menino.tEstado / menino.durPulo, 0, 1));
-  }
+  giraOsso('mixamorigSpine2', respira * .022, 0, 0);
+  giraOsso('mixamorigLeftShoulder', respira * .02, 0, 0);
+  giraOsso('mixamorigRightShoulder', respira * .02, 0, 0);
   if (menino.comendo > 0) {
     // mão direita levando o hambúrguer à boca, mastigando de boca cheia
     const mastiga = Math.sin(t * 11);
-    giraOsso('Head', .18 + mastiga * .11, Math.sin(t * 5.5) * .05, Math.sin(t * 5.5) * .05);
-    giraOsso('upperarm_r', .62 + mastiga * .10, 0, -.22);
-    giraOsso('lowerarm_r', 1.58 + mastiga * .16, 0, 0);
-    giraOsso('upperarm_l', .38, 0, .18);
-    giraOsso('lowerarm_l', .75 + mastiga * .08, 0, 0);
-    giraOsso('spine_03', .12, 0, 0);
+    giraOsso('mixamorigHead', .18 + mastiga * .11, Math.sin(t * 5.5) * .05, Math.sin(t * 5.5) * .05);
+    giraOsso('mixamorigRightArm', .62 + mastiga * .10, 0, -.22);
+    giraOsso('mixamorigRightForeArm', 1.58 + mastiga * .16, 0, 0);
+    giraOsso('mixamorigLeftArm', .38, 0, .18);
+    giraOsso('mixamorigLeftForeArm', .75 + mastiga * .08, 0, 0);
+    giraOsso('mixamorigSpine2', .12, 0, 0);
   } else if (menino.abracando > 0) {
-    giraOsso('upperarm_l', 1.05, 0, -.35);
-    giraOsso('upperarm_r', 1.05, 0, .35);
-    giraOsso('lowerarm_l', .55, 0, 0);
-    giraOsso('lowerarm_r', .55, 0, 0);
-    giraOsso('Head', .12, Math.sin(t * 3) * .12, Math.sin(t * 3) * .08);
+    giraOsso('mixamorigLeftArm', 1.05, 0, -.35);
+    giraOsso('mixamorigRightArm', 1.05, 0, .35);
+    giraOsso('mixamorigLeftForeArm', .55, 0, 0);
+    giraOsso('mixamorigRightForeArm', .55, 0, 0);
+    giraOsso('mixamorigHead', .12, Math.sin(t * 3) * .12, Math.sin(t * 3) * .08);
   } else if (menino.falando && !cenaRodando) {
-    giraOsso('Head', Math.sin(t * 4.4) * .07, Math.sin(t * 2.6) * .14, Math.sin(t * 3.1) * .05);
-    giraOsso('upperarm_l', .38 + Math.sin(t * 4.6) * .26, 0, -.10);
-    giraOsso('upperarm_r', .38 + Math.cos(t * 4.1) * .26, 0, .10);
-    giraOsso('lowerarm_l', .55 + Math.sin(t * 4.6) * .2, 0, 0);
-    giraOsso('lowerarm_r', .55 + Math.cos(t * 4.1) * .2, 0, 0);
+    giraOsso('mixamorigHead', Math.sin(t * 4.4) * .07, Math.sin(t * 2.6) * .14, Math.sin(t * 3.1) * .05);
+    giraOsso('mixamorigLeftArm', .38 + Math.sin(t * 4.6) * .26, 0, -.10);
+    giraOsso('mixamorigRightArm', .38 + Math.cos(t * 4.1) * .26, 0, .10);
+    giraOsso('mixamorigLeftForeArm', .55 + Math.sin(t * 4.6) * .2, 0, 0);
+    giraOsso('mixamorigRightForeArm', .55 + Math.cos(t * 4.1) * .2, 0, 0);
   }
   if (menino.caindo > 0) {
-    giraOsso('upperarm_l', Math.sin(t * 16) * .5, 0, 2.3 + Math.sin(t * 13) * .45);
-    giraOsso('upperarm_r', Math.cos(t * 15) * .5, 0, -2.3 - Math.cos(t * 12) * .45);
-    giraOsso('thigh_l', Math.sin(t * 13) * .6, 0, 0);
-    giraOsso('thigh_r', Math.cos(t * 12) * .6, 0, 0);
-    giraOsso('calf_l', .6 + Math.sin(t * 11) * .4, 0, 0);
-    giraOsso('calf_r', .6 + Math.cos(t * 10) * .4, 0, 0);
+    giraOsso('mixamorigLeftArm', Math.sin(t * 16) * .5, 0, 2.3 + Math.sin(t * 13) * .45);
+    giraOsso('mixamorigRightArm', Math.cos(t * 15) * .5, 0, -2.3 - Math.cos(t * 12) * .45);
+    giraOsso('mixamorigLeftUpLeg', Math.sin(t * 13) * .6, 0, 0);
+    giraOsso('mixamorigRightUpLeg', Math.cos(t * 12) * .6, 0, 0);
+    giraOsso('mixamorigLeftLeg', .6 + Math.sin(t * 11) * .4, 0, 0);
+    giraOsso('mixamorigRightLeg', .6 + Math.cos(t * 10) * .4, 0, 0);
   }
   lancheMao.visible = menino.comendo > 0;
 }
@@ -2386,14 +2289,13 @@ function anima() {
 
   animBase();
   if (glb.mixer) glb.mixer.update(dt);
-  // clipes adaptados (correndo/andando/tropecando) não trazem trilha do
-  // quadril: balanço procedural para não deslizar rígido. Os do Mixamo
-  // já trazem o sobe-e-desce normalizado na conversão.
-  if (glb.carregou && glb.pelvisRestPos && glb.ossos.pelvis && !glb.comQuadril.has(glb.atual)) {
-    const bob = glb.atual === 'correndo' ? Math.abs(Math.sin(t * 10.5)) * .055
-      : glb.atual === 'andando_feliz' ? Math.abs(Math.sin(t * 7)) * .035
-        : Math.sin(t * 1.9) * .012;
-    glb.ossos.pelvis.position.set(glb.pelvisRestPos.x, glb.pelvisRestPos.y, glb.pelvisRestPos.z + bob);
+  // clipe sem trilha de quadril: balanço procedural para não deslizar
+  // rígido (os do pacote já trazem o sobe-e-desce normalizado)
+  if (glb.carregou && glb.pelvisRestPos && glb.ossos.mixamorigHips && !glb.comQuadril.has(glb.atual)) {
+    const bob = glb.atual === 'corrida_bebada' ? Math.abs(Math.sin(t * 10.5)) * .05
+      : Math.sin(t * 1.9) * .012;
+    glb.ossos.mixamorigHips.position.set(
+      glb.pelvisRestPos.x, glb.pelvisRestPos.y + bob, glb.pelvisRestPos.z);
   }
   if (glb.carregou) aplicaPesoVisual(); // escala dos ossos por cima do mixer
   overlayProcedural(t);
