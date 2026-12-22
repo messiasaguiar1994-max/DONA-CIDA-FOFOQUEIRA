@@ -127,22 +127,28 @@
   #balao-cena .kg { color: #86efac; }
   #balao-cena .kg.neg { color: #fca5a5; }
 
-  /* cardápio de presentes (some durante a cena) */
-  #cardapio { position: absolute; right: calc(var(--u) * .8); top: calc(var(--u) * .8); z-index: 5;
-    display: flex; flex-direction: column; gap: calc(var(--u) * .55); width: 37%;
-    padding: calc(var(--u) * .8) calc(var(--u) * 1); border-radius: calc(var(--u) * 2);
-    background: rgba(20,12,30,.45); border: calc(var(--u) * .45) solid #fbbf24;
-    box-shadow: 0 0 calc(var(--u) * 1.4) rgba(251,191,36,.55); color: #fff; pointer-events: none;
+  /* cardápio de presentes: discreto e transparente no canto, estilo
+     "desejo dos espectadores" — só imagem do presente + kg, sem nomes;
+     some durante a cena */
+  #cardapio { position: absolute; right: calc(var(--u) * 1); top: calc(var(--u) * .8); z-index: 5;
+    display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--u) * .75);
+    background: transparent; border: none; box-shadow: none; color: #fff; pointer-events: none;
     transition: opacity .45s ease, transform .45s ease; }
   body.cena-ativa #cardapio { opacity: 0; transform: translateX(calc(var(--u) * 10)); }
-  #cardapio .lin { display: flex; align-items: center; gap: calc(var(--u) * .9); white-space: nowrap;
-    font: 700 calc(var(--u) * 2.9) Arial; line-height: 1.1; }
-  #cardapio .ic { width: calc(var(--u) * 5); height: calc(var(--u) * 5); flex: none; display: flex; align-items: center; justify-content: center;
-    font-size: calc(var(--u) * 3.4); background: #fff; border: calc(var(--u) * .5) solid #ffd66b;
-    border-radius: calc(var(--u) * 1.3); box-shadow: 0 0 0 calc(var(--u) * .3) #000, 0 0 calc(var(--u) * 1.3) rgba(255,214,107,.95); }
-  #cardapio b { color: #86efac; }
+  #cardapio .lin { display: flex; align-items: center; gap: calc(var(--u) * 1); white-space: nowrap;
+    font: 900 calc(var(--u) * 3.5) Arial; line-height: 1; }
+  #cardapio .ic { width: calc(var(--u) * 8.2); height: calc(var(--u) * 8.2); flex: none;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    font-size: calc(var(--u) * 5.2); background: rgba(255,255,255,.16);
+    border: calc(var(--u) * .5) solid #ffd66b; border-radius: calc(var(--u) * 2);
+    box-shadow: 0 0 0 calc(var(--u) * .28) rgba(0,0,0,.75), 0 0 calc(var(--u) * 1.2) rgba(255,214,107,.9),
+      inset 0 0 0 calc(var(--u) * .22) rgba(255,255,255,.85); }
+  #cardapio .ic img { width: 100%; height: 100%; object-fit: contain; display: block;
+    filter: drop-shadow(0 calc(var(--u) * .25) calc(var(--u) * .35) rgba(0,0,0,.45)); }
+  #cardapio b { color: #86efac; min-width: calc(var(--u) * 11.5);
+    text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000,
+      0 calc(var(--u) * .35) calc(var(--u) * .6) rgba(0,0,0,.8); }
   #cardapio b.neg { color: #fca5a5; }
-  #cardapio em { display: block; font-style: normal; color: #fde68a; font-size: calc(var(--u) * 2.35); }
 
   /* status discreto */
   #status { position: absolute; right: calc(var(--u) * 2.4); bottom: calc(var(--u) * 2); z-index: 7; max-width: 78%;
@@ -240,6 +246,6 @@
 </div>
 
 <script src="/socket.io/socket.io.js" onerror="window.io=undefined"></script>
-<script src="jogo.bundle.js?v=3"></script>
+<script src="jogo.bundle.js?v=5"></script>
 </body>
 </html>

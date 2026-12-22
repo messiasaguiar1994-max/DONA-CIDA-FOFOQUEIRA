@@ -1192,19 +1192,34 @@ function mostraStatus(texto, ok = true, segurar = 4200) {
   if (segurar) statusTimer = setTimeout(() => el.classList.remove('mostra'), segurar);
 }
 {
+  // cardápio discreto/transparente: só a imagem real do presente + kg
+  // (sem nome do presente nem da cena). Imagens WebP em base64 texto em
+  // public/presentes/*.b64 (imagens reais dos presentes do TikTok).
+  const IMG_PRESENTE = {
+    gigante: 'rosa', chuva: 'finger-heart', trampolim: 'tiny-dino',
+    salada: 'slow-motion', combo: 'capivara', rei: 'chapeu-bigode',
+  };
   const card = $('cardapio');
   for (const c of CENAS_ORD) {
     const lin = document.createElement('div');
-    lin.className = 'lin contorno';
+    lin.className = 'lin';
     const ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = c.icone || '🍔';
-    const txt = document.createElement('span');
     const b = document.createElement('b');
     b.textContent = `${c.kg > 0 ? '+' : ''}${c.kg} kg`;
     if (c.kg < 0) b.className = 'neg';
-    const em = document.createElement('em');
-    em.textContent = { gigante: 'hambúrguer', chuva: 'batata frita', trampolim: 'trampolim',
-      salada: 'salada', combo: 'combo', rei: 'Rei', lanche: 'lanche' }[c.chave] || c.rotulo || c.chave;
-    txt.append(b, em); lin.append(ic, txt); card.appendChild(lin);
+    lin.append(ic, b); card.appendChild(lin);
+    const arquivo = IMG_PRESENTE[c.chave];
+    if (arquivo) {
+      fetch(`presentes/${arquivo}.b64?v=1`)
+        .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
+        .then((b64) => {
+          const img = document.createElement('img');
+          img.alt = '';
+          img.src = `data:image/webp;base64,${b64.replace(/\s+/g, '')}`;
+          ic.replaceChildren(img);
+        })
+        .catch((e) => console.warn('[menino-lanche] imagem do presente nao carregou:', arquivo, e && e.message));
+    }
   }
 }
 let pesoAtual = null;
