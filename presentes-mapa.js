@@ -11,7 +11,7 @@ export const CENAS = {
   gigante:  { kg: 2,  rotulo: 'hambúrguer gigante', icone: '🍔' },
   chuva:    { kg: 5,  rotulo: 'chuva de batata frita', icone: '🍟' },
   trampolim:{ kg: 8,  rotulo: 'trampolim maluco', icone: '🤸' },
-  salada:   { kg: -1, rotulo: 'salada gigante', icone: '🥗' },
+  salada:   { kg: -5, rotulo: 'salada gigante', icone: '🥗' },
   combo:    { kg: 20, rotulo: 'combo família', icone: '🍽️' },
   rei:      { kg: 40, rotulo: 'Hambúrguer Rei', icone: '👑' },
   lanche:   { kg: 1,  rotulo: 'lanche surpresa', icone: '🥪' },

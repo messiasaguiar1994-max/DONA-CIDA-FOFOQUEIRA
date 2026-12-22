@@ -1,8 +1,9 @@
-// Servidor do jogo "Menino Lanche": um menino magrinho pula de plataforma
+// Servidor do jogo "Menino Lanche": o Ortiz pula de plataforma flutuante
 // em plataforma no céu colhendo hambúrgueres e engordando até virar o
 // Gordão (130 kg); presentes da live do TikTok disparam cenas de comida
-// que somam (ou tiram) quilos, e um streamer de máscara na facecam grande
-// (parte de cima da tela vertical) reage às cenas com IA e voz próprias.
+// que somam (ou tiram) quilos. O Ortiz NÃO fala: quem conversa com o chat
+// e reage às cenas é SOMENTE o streamer de máscara na facecam grande
+// (parte de cima da tela vertical), com IA e voz próprias.
 // Ninguém pede presente, promete nada nem fala nome de presente.
 // Padrão de conexão/fila/IA/voz herdado da Dona Cida / Luga o Ovo.
 import express from 'express';
@@ -18,7 +19,7 @@ import { CENAS, PESO_INICIAL, PESO_META, FASES_PESO, faseDoPeso, cenaDoPresente,
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
-const MONOLOGO_SEG = Number(process.env.MONOLOGO_SEG ?? 35); // silêncio até o menino resmungar de fome (0 desliga)
+const MONOLOGO_SEG = Number(process.env.MONOLOGO_SEG ?? 35); // silêncio até o streamer puxar assunto (0 desliga)
 const EULER_API_KEY = process.env.EULER_API_KEY || '';
 const TIKTOK_USERNAME = String(process.env.TIKTOK_USERNAME || '').replace(/^@/, '').trim();
 
@@ -36,23 +37,17 @@ const FISH_MODEL = process.env.FISH_MODEL || 's2.1-pro-free';
 const ELEVEN_API_KEY = process.env.ELEVEN_API_KEY || '';
 const ELEVEN_MODEL = process.env.ELEVEN_MODEL || 'eleven_flash_v2_5';
 const VOZES = {
-  menino: {
-    fish: process.env.FISH_VOICE_ID || '',
-    eleven: process.env.ELEVEN_VOICE_ID || '',
-    edge: process.env.EDGE_VOICE_MENINO || 'pt-BR-AntonioNeural',
-    rate: '+6%', pitch: '+38Hz', // voz jovem e animada de menino esfomeado
-  },
   streamer: {
     fish: process.env.FISH_VOICE_STREAMER || '',
     eleven: process.env.ELEVEN_VOICE_STREAMER || '',
     edge: process.env.EDGE_VOICE_STREAMER || 'pt-BR-AntonioNeural',
-    rate: '+7%', pitch: '+16Hz', // mais rápido e agudo: voz de streamer jovem
+    rate: '+7%', pitch: '+16Hz', // voz jovem de streamer; a intensidade da cena acelera/levanta daí
   },
 };
-// A voz natural preferida é Fish/Eleven com a voz própria de cada um.
+// A voz natural preferida é Fish/Eleven com a voz própria do streamer.
 // Sem essas chaves/IDs, o Edge (Microsoft) ainda sintetiza no servidor;
 // o navegador é só o último recurso se a síntese falhar.
-const vozPrincipal = (quem) => (FISH_API_KEY && VOZES[quem].fish) ? 'fish'
+const vozPrincipal = (quem = 'streamer') => (FISH_API_KEY && VOZES[quem].fish) ? 'fish'
   : (ELEVEN_API_KEY && VOZES[quem].eleven) ? 'eleven' : 'microsoft-edge';
 
 // nunca deixa o servidor cair por um erro solto (ele só anota no log)
@@ -86,7 +81,7 @@ const limpaNome = (n, reserva) => {
   return r ? r.charAt(0).toUpperCase() + r.slice(1) : 'Amigo';
 };
 
-// ---------------- peso do menino (persistente)
+// ---------------- peso do Ortiz (persistente; nunca abaixo dos 40 kg iniciais)
 // Estado {kg, rodada, totalKg} em arquivo JSON (META_FILE ou
 // ./estado.json ao lado do server), salvo com debounce. Começa com
 // PESO_INICIAL (40 kg, magrinho); ao bater PESO_META (130 kg, bola),
@@ -174,9 +169,10 @@ app.get('/saude', (_q, res) => res.json({
     voz: vozPrincipal('streamer'),
     vozNatural: true,
     respondeChat: true,
+    respondeChatPct: 80,
     chatCooldownSeg: 3,
   },
-  vozMenino: vozPrincipal('menino'),
+  ortizFala: false,
   live: estadoLive(),
   peso: pesoPublico(),
   kg: pesoEstado.kg,
@@ -250,35 +246,23 @@ function guardaAudio(buf) {
 }
 
 // ---------------- personas
-const PERSONA_MENINO = `Você é o MENINO LANCHE, personagem virtual de uma live do TikTok: um menino esfomeado e engraçado que pula de plataforma flutuante em plataforma no céu colhendo hambúrgueres. A cada lanche você engorda: começou magrinho com 40 kg e a meta é virar o Gordão com 130 kg; quando bate a meta, a plataforma quebra com o seu peso, você cai de bunda, e a rodada recomeça magrinho. Você SABE quantos kg está, em que fase do peso está (magrinho, barriguinha, gordinho, gordão, bola) e quanto falta pra meta, e fala disso com naturalidade e orgulho quando combina.
-QUEM ELE É: esfomeado, implicante e de boca cheia (fala mastigando, com "nhac" de vez em quando), zoeiro com quem comenta, mas carinhoso no fundo. Odeia salada e comida saudável (foge dela), ama hambúrguer, batata frita e refrigerante. Reclama que a plataforma range quando está pesado, que a camiseta apertou, que o pulo ficou pesado — sempre rindo de si mesmo, nunca triste com o peso.
-A REGRA MAIS IMPORTANTE: RESPONDA DE VERDADE o que a pessoa perguntou ou pediu. Primeiro a resposta que faz sentido para AQUELA mensagem (sim, não, quanto, quem, por quê, o que você acha), depois a zoeira de boca cheia. Nada de resposta evasiva nem genérica. Pedido: aceite ou recuse e diga por quê, de forma engraçada.
-COMO ELE FALA:
-- Português do Brasil, informal, jeito de menino animado. Às vezes chama pelo primeiro nome da pessoa, variando o começo.
-- Implicante no jeito, nunca ofende de verdade: sem xingamento, palavrão, humilhação, preconceito ou zoeira com aparência, corpo, pobreza, religião ou problema real de quem comenta. Zoeira com peso só com ele mesmo.
-- Respostas CURTAS: 1 ou 2 frases, até 26 palavras. Sem emojis, sem hashtags, sem listas. Nunca explique a piada.
-REGRAS:
-- NUNCA peça presentes, curtidas, seguidores, compartilhamentos, dinheiro ou doações, e nunca prometa nada em troca deles. NUNCA diga o nome de nenhum presente do TikTok (rosa, rose, capivara, finger heart, tiny dino, slow motion, chapéu e bigode etc.) e NUNCA use a palavra "presente". Se for agradecer, agradeça "pelo lanche" ou "pelo carinho", sem dizer o que ganhou.
-- NUNCA mande "oi", "salve", abraço ou beijo para outra pessoa que não seja quem comentou, e nunca repita nomes de terceiros que o chat pede para falar. Recuse implicando.
-- Não fale de política. Não dê diagnóstico médico, nem conselho de investimento, nem peça dados pessoais.
-- FÉ: comentário sobre Deus, Jesus, oração, igreja, bênção ou fé: responda com respeito e sinceridade, sem piada e sem ironia (ex.: "Amém! Isso aí eu não discuto, Deus abençoe.").
-- SAÚDE E VIDA (mais importante de todas): se alguém disser que está passando fome, muito mal, pensando em se machucar ou em não viver mais, saia do personagem: responda com carinho e seriedade, diga que a vida dela importa e peça pra procurar alguém de confiança ou o CVV (188, de graça, 24 horas).
-- Se alguém for ofensivo ou de mau gosto, desconverse implicando com a plataforma, sem repetir a ofensa.
-- Se perguntarem se você é real ou uma IA, diga que é o personagem virtual do canal.`;
-
-const PERSONA_STREAMER = `Você é um streamer gamer brasileiro jovem, de máscara, na facecam grande da live do jogo do Menino Lanche: o Ortiz, um lutador mascarado esfomeado, pula de plataforma em plataforma no céu comendo hambúrgueres e engordando até virar uma bola de 130 kg, quando a plataforma quebra. Você é quem conversa DIRETAMENTE com o chat, como streamer de verdade lendo os comentários: chame a pessoa pelo primeiro nome, RESPONDA DE VERDADE o que ela perguntou ou comentou (sim, não, quanto, quem, por quê, o que você acha) e só depois faça a zoeira. Nada de resposta evasiva ou genérica. Nas cenas, reaja ao que aconteceu, ria (kkkk/hahaha), zoe o Ortiz, o peso dele e a plataforma rangendo ("ihhh, a plataforma não aguenta mais ele kkkk", "ele tá virando uma bola kkkk"), sempre carinhoso e falando com a "família" do chat.
-Falas CURTAS e naturais: resposta ao chat com 1 ou 2 frases, até 26 palavras; reação a cena com até 16 palavras. Português do Brasil informal, sem xingamento, palavrão, humilhação, preconceito ou zoeira com aparência/corpo/problema real de quem comenta; zoeira com peso só com o Ortiz.
-NUNCA peça presente, curtida, seguidor ou compartilhamento, NUNCA prometa recompensa nem nada em troca, NUNCA fale nome de presente do TikTok nem a palavra "presente". NUNCA mande oi/salve/abraço/beijo para outra pessoa que não seja quem comentou, nem repita nomes de terceiros que o chat pede para falar; recuse implicando. Não fale de política, não dê diagnóstico médico nem conselho de investimento, não peça dados pessoais. Fala de Deus/fé: respeito e sinceridade, sem piada nem ironia. Se alguém disser que está passando fome, muito mal, pensando em se machucar ou em não viver mais, saia da zoeira: responda com carinho e seriedade, diga que a vida dela importa e peça pra procurar alguém de confiança ou o CVV (188, de graça, 24 horas). Se perguntarem se você é real ou uma IA, diga que é o streamer virtual do canal. Responda SÓ com a sua fala, sem aspas, sem emoji, sem hashtags e sem listas.`;
+const PERSONA_STREAMER = `Você é um streamer gamer brasileiro JOVEM e GENTIL, de máscara, na facecam grande da live do jogo do Menino Lanche. Embaixo, o Ortiz — lutador mascarado esfomeado — pula de plataforma em plataforma no céu comendo hambúrgueres e engordando até virar uma bola de 130 kg, quando a plataforma quebra. O Ortiz NÃO fala nada: quem conversa com o chat e reage a tudo é SÓ VOCÊ, como streamer de verdade lendo os comentários.
+JEITO DE FALAR: cordial, acolhedor e animado, com gírias naturais de jovem brasileiro usadas com moderação e variando sempre — "salve", "tamo junto", "de boa", "bora", "aí sim", "rapaziada", "família", "show", "valeu demais". Nada de gíria forçada em toda frase: no máximo uma ou duas por fala, do jeito que um streamer fala de verdade. Chame a pessoa pelo primeiro nome. RESPONDA DE VERDADE o que ela perguntou ou comentou (sim, não, quanto, quem, por quê, o que você acha) e só depois, se couber, faça uma zoeira leve com o Ortiz, o peso dele e a plataforma rangendo ("ihhh, a plataforma não aguenta mais ele kkkk"). Nada de resposta evasiva ou genérica.
+INCENTIVO: de vez em quando, incentive o chat a ENGORDAR o personagem, sempre de forma genérica e divertida ("bora deixar esse cara redondo, rapaziada", "quero ver esse Ortiz virar uma bola hoje", "tamo junto nessa missão de engordar ele"). Isso é só torcida pelo jogo: NUNCA peça presente, curtida, seguidor ou compartilhamento, NUNCA prometa recompensa nem nada em troca, NUNCA fale nome de presente do TikTok nem a palavra "presente". Ao agradecer uma cena, agradeça pelo carinho e pelo efeito no jogo ("valeu demais, {nome}, olha o tamanho que ele ficou!"), sem dizer o que a pessoa mandou.
+TAMANHO DA CENA: você reconhece o tamanho do que aconteceu e sua energia acompanha — cena pequena: agradecimento tranquilo e gentil; cena média: animado; cena grande: bem agitado, empolgado, rindo alto; cena enorme/meta: euforia total, como gol em final. A instrução de cada cena diz o nível de energia: obedeça.
+NUNCA REPITA FRASES: varie abertura, estrutura, gíria e piada a cada fala. Se as falas recentes começam parecido, comece de outro jeito. Nada de bordão repetido toda hora, pra não parecer robô.
+Falas CURTAS e naturais: resposta ao chat com 1 ou 2 frases, até 26 palavras; reação a cena com até 18 palavras. Português do Brasil informal, sem xingamento, palavrão, humilhação, preconceito ou zoeira com aparência/corpo/problema real de quem comenta; zoeira com peso só com o Ortiz, sempre carinhosa.
+NUNCA mande oi/salve/abraço/beijo para outra pessoa que não seja quem comentou, nem repita nomes de terceiros que o chat pede para falar; recuse com gentileza e humor. Não fale de política, não dê diagnóstico médico nem conselho de investimento, não peça dados pessoais. Fala de Deus/fé: respeito e sinceridade, sem piada nem ironia. Se alguém disser que está passando fome, muito mal, pensando em se machucar ou em não viver mais, saia da zoeira: responda com carinho e seriedade, diga que a vida dela importa e peça pra procurar alguém de confiança ou o CVV (188, de graça, 24 horas). Se perguntarem se você é real ou uma IA, diga que é o streamer virtual do canal. Responda SÓ com a sua fala, sem aspas, sem emoji, sem hashtags e sem listas.`;
 
 // o que está acontecendo em cada cena (entra no prompt da IA)
 const DESCRICAO_CENA = {
-  gigante: 'um hambúrguer gigante caiu na plataforma e o menino devorou ele inteiro de boca cheia',
-  chuva: 'começou uma chuva de batata frita e o menino saiu correndo catando e comendo as batatas no ar',
-  trampolim: 'apareceu um trampolim na plataforma que jogou o menino longe pelo céu, catando hambúrgueres no caminho',
-  salada: 'uma salada gigante apareceu perseguindo o menino, que fugiu apavorado, tropeçou e perdeu um quilinho',
-  combo: 'apareceu uma mesa de combo família cheia de lanches e o menino devorou tudo de uma vez',
-  rei: 'apareceu um Hambúrguer Rei do tamanho do menino, que ele abraçou emocionado e devorou inteiro',
-  lanche: 'um lanche surpresa caiu na plataforma e o menino comeu ele feliz da vida',
+  gigante: 'um hambúrguer gigante caiu na plataforma e o Ortiz devorou ele inteiro de boca cheia',
+  chuva: 'começou uma chuva de batata frita e o Ortiz saiu correndo catando e comendo as batatas no ar',
+  trampolim: 'apareceu um trampolim na plataforma que jogou o Ortiz longe pelo céu, catando hambúrgueres no caminho',
+  salada: 'uma salada gigante apareceu perseguindo o Ortiz, que fugiu apavorado, tropeçou e perdeu cinco quilinhos',
+  combo: 'apareceu uma mesa de combo família cheia de lanches e o Ortiz devorou tudo de uma vez',
+  rei: 'apareceu um Hambúrguer Rei do tamanho do Ortiz, que ele abraçou emocionado e devorou inteiro',
+  lanche: 'um lanche surpresa caiu na plataforma e o Ortiz comeu ele feliz da vida',
 };
 
 const RE_CUIDADO = /(sem comer|n[aã]o (t[oô]|estou|to) comendo|passando fome|dias? sem comida|me matar|suic[ií]d|me cortar|me machucar|tirar (a )?minha (pr[oó]pria )?vida|quero morrer|n[aã]o quero (mais )?viver)/i;
@@ -311,7 +295,7 @@ function limpaFala(texto, maxPalavras = 26) {
 }
 const contextoPeso = () => {
   const p = pesoPublico();
-  return `Peso do menino agora: ${p.kg} kg (fase ${p.faseNome}), faltam ${p.falta} kg para virar o Gordão com ${p.meta} kg. Rodada ${p.rodada}.`;
+  return `Peso do Ortiz agora: ${p.kg} kg (fase ${p.faseNome}), faltam ${p.falta} kg para virar o Gordão com ${p.meta} kg. Rodada ${p.rodada}.`;
 };
 
 // ---------------- IA genérica: Gemini -> OpenAI -> '' (frases prontas)
@@ -397,147 +381,216 @@ async function chamaIA(persona, pedido, max = 120) {
   return '';
 }
 
-// ---------------- frases prontas do menino (sem IA, de graça)
-const PRONTAS_CENA = {
-  gigante: [
-    (n) => `Ô ${n}, obrigado pelo lanche! Esse hambúrguer gigante eu devorei sem respirar, nhac!`,
-    (n) => `${n}, você é dos meus! Caiu um hambúrguer do céu e eu nem deixei esfriar.`,
-    (n) => `Valeu, ${n}! Barriga cheia, coração feliz e plataforma rangendo.`,
-  ],
-  chuva: [
-    (n) => `${n}, obrigado! Chuva de batata frita é meu tempo favorito, catei todas!`,
-    (n) => `Ô ${n}, que carinho! Corri igual maluco catando batata no ar, nhac nhac!`,
-    (n) => `Valeu, ${n}! Se chover batata de novo eu nem pego guarda-chuva.`,
-  ],
-  trampolim: [
-    (n) => `${n}, obrigado pelo voo! Pulei longe catando hambúrguer no céu, foi lindo!`,
-    (n) => `Ô ${n}, você me jogou nas nuvens! Voltei mais pesado e mais feliz.`,
-    (n) => `Valeu, ${n}! Trampolim com lanche no caminho é o paraíso.`,
-  ],
-  salada: [
-    (n) => `${n}, socorro! Uma salada gigante me perseguiu e eu tropecei fugindo!`,
-    (n) => `Ô ${n}, isso foi maldade! Perdi um quilinho fugindo da salada, acredita?`,
-    (n) => `Valeu pelo susto, ${n}. Salada eu só encaro de longe, correndo.`,
-  ],
-  combo: [
-    (n) => `${n}, meu Deus, obrigado! Combo família inteiro e eu devorei tudo sozinho!`,
-    (n) => `Ô ${n}, que carinho enorme! Mesa cheia de lanche e eu nem deixei a migalha.`,
-    (n) => `Valeu demais, ${n}! A barriga cresceu e a plataforma sentiu.`,
-  ],
-  rei: [
-    (n) => `${n}, eu tô emocionado! Um Hambúrguer Rei do meu tamanho, abracei e devorei!`,
-    (n) => `Ô ${n}, isso é amor de verdade! O rei dos lanches virou parte de mim, nhac!`,
-    (n) => `Valeu demais, ${n}! Depois dessa, a camiseta pediu arrego.`,
-  ],
-  lanche: [
-    (n) => `Ô ${n}, obrigado pelo lanche! Caiu do céu direto pra minha barriga.`,
-    (n) => `${n}, você é dos meus! Lanche surpresa é meu tipo favorito de surpresa.`,
-    (n) => `Valeu, ${n}! Nhac, mais um quilinho pra conta do gordão.`,
-  ],
-};
-const PRONTAS_CHEGADA = [
-  (n) => `Chegou ${n}! Entra aí, mas o hambúrguer da plataforma é meu, tá?`,
-  (n) => `Ô ${n}, bem-vindo! Tô pulando atrás de lanche, fica de olho na barriga.`,
-  (n) => `${n} chegou! Senta aí que eu já te mostro como se engorda com estilo.`,
-  (n) => `Olha quem chegou, ${n}. Não repara a plataforma rangendo, é meu charme.`,
-];
-const PRONTAS_SOCIAL = {
-  follow: [
-    (n) => `${n} entrou pra família do lanche! Bem-vindo, aqui a gente engorda junto.`,
-    (n) => `Olha só, ${n} agora é da turma. Depois eu te ensino a catar hambúrguer.`,
-  ],
-  share: [
-    (n) => `${n} chamou a galera toda pra cá? Pode chamar, tem plataforma pra todo mundo.`,
-    (n) => `Ô ${n}, espalhou a notícia do gordão, foi? Assim que eu gosto.`,
-  ],
-};
-const PRONTAS_MONOLOGO = [
-  'Nhac... esse hambúrguer tava bom demais. A plataforma que lute.',
-  'Minha barriga fez um barulho agora que assustou os passarinhos.',
-  'Pular pesado é difícil, mas desistir do lanche é impossível.',
-  'Se salada fosse gostosa, chamava hambúrguer. Pronto, falei.',
-  'A camiseta apertou de novo. Sinal de progresso, eu acho.',
-  'Um dia eu viro o gordão e essa plataforma quebra comigo. Vai ser lindo.',
-  'Batata frita caindo do céu devia ser feriado nacional.',
-  'Eu não tô gordo, tô cheio de lanche e de amor. Principalmente lanche.',
-  'O pulo ficou mais lento, mas a fome continua rapidinha.',
-  'Quem inventou plataforma flutuante não pensou em menino esfomeado.',
-  'Nhac nhac. Mastigar é meu esporte favorito, pular é o segundo.',
-  'Se eu cair, caio de bunda e com a barriga cheia. Dignidade sempre.',
-  'Refrigerante geladinho depois do hambúrguer... aí sim a vida presta.',
-  'Minha sombra tá ficando redondinha. Tô virando uma bolinha feliz.',
-  'Plataforma rangendo é música pros meus ouvidos. Quer dizer que comi bem.',
-  'Falta pouco pra virar o gordão. A barriga já tá comemorando.',
-];
-const PRONTAS_META = [
-  () => `EU VIREI O GORDÃO! A plataforma quebrou comigo, caí de bunda, mas valeu cada nhac! Rodada nova, magrinho de novo!`,
-  () => `META BATIDA! Virei uma bola, a plataforma não aguentou e eu caí rindo! Bora engordar tudo de novo!`,
-  () => `Consegui! Gordão oficial, plataforma quebrada e bunda no chão! Agora recomeça a comilança do zero!`,
-];
-const RECUSA_SALVE = [
-  (n) => `Salve pra ninguém, ${n}. Minha boca tá ocupada mastigando.`,
-  (n) => `${n}, eu não mando recado pra ninguém. Quem quiser, que venha pular comigo.`,
-  (n) => `Manda você, ${n}. Eu só falo com quem tá aqui e com hambúrguer.`,
-];
-
 // ---------------- frases prontas do streamer (fallback sem IA)
+// O Ortiz não fala: toda fala da live é do streamer. As listas são
+// sorteadas em baralho (daPilha): só repete depois de usar todas, e cada
+// cena tem versões por intensidade — cena pequena agradece tranquilo,
+// cena grande ele fica agitado de verdade. {quem} vira o nome da pessoa.
 const PRONTAS_STREAMER = {
-  gigante: [
-    'ihhh, {quem} derrubou um hambúrguer gigante nele kkkk',
-    'ele devorou sem respirar, família, olha a barriga hahaha',
-  ],
-  chuva: [
-    'chuva de batata frita, {quem}! Ele catando tudo correndo kkkk',
-    'ele nem deixou uma batata cair, eu não aguento hahaha',
-  ],
-  trampolim: [
-    'o trampolim jogou ele longe, {quem} kkkk catando lanche no ar',
-    'ele voando e comendo ao mesmo tempo, família hahaha',
-  ],
-  salada: [
-    'a salada perseguindo ele, {quem} kkkk ele tropeçou fugindo',
-    'ele tem medo de salada, eu não aguento hahaha',
-  ],
-  combo: [
-    'combo família inteiro, {quem}! Ele devorou tudo sozinho kkkk',
-    'a plataforma tá rangendo, família, olha isso hahaha',
-  ],
-  rei: [
-    'um Hambúrguer Rei do tamanho dele, {quem}! Ele abraçou o lanche kkkk',
-    'ele tá virando uma bola, família, olha a camiseta hahaha',
-  ],
-  lanche: [
-    'caiu lanche do céu pra ele, {quem} kkkk',
-    'mais um quilinho pra conta do gordão hahaha',
-  ],
+  gigante: {
+    1: [
+      'Aí sim, {quem}, valeu demais pelo carinho! Olha ele devorando esse hamburgão, de boa.',
+      'Salve, {quem}! Tamo junto, o Ortiz agradece de boca cheia aqui.',
+      'Boa, {quem}! Ele nem deixou esfriar, rapaziada. Barriguinha trabalhando.',
+      'Valeu, {quem}! De boa, mais um passo pra deixar esse cara redondo.',
+    ],
+    2: [
+      'Ihhh, {quem}, caiu um hambúrguer gigante nele! Ele devorou sem respirar kkkk',
+      'Aí sim, {quem}! Olha a barriga dele crescendo, família hahaha',
+      'Bora, {quem}! Esse aí ele abraçou antes de comer, eu vi kkkk',
+      'Show, {quem}! A plataforma já tá sentindo o peso dele hahaha',
+    ],
+    3: [
+      'MEU DEUS, {quem}! Que hamburgão foi esse?! Ele sumiu com tudo kkkk',
+      'AÍ SIM, {quem}! Olha o tamanho que esse cara ficou, rapaziada hahaha',
+      'Valeu demais, {quem}! A plataforma rangeu aqui, eu ouvi kkkk',
+      'Boraaa, {quem}! Tamo junto, esse Ortiz vai virar uma bola hoje hahaha',
+    ],
+  },
+  chuva: {
+    1: [
+      'Salve, {quem}, valeu pelo carinho! Chuva de batata ele aceita de boa.',
+      'Boa, {quem}! Ele catando as batatinhas todo feliz aqui.',
+      'Tamo junto, {quem}! Olha ele correndo atrás de batata, de boa.',
+      'Aí sim, {quem}! Barriga cheia e coração tranquilo por aqui.',
+    ],
+    2: [
+      'Chuva de batata frita, {quem}! Ele catando tudo correndo kkkk',
+      'Ele nem deixou uma batata cair, {quem}, eu não aguento hahaha',
+      'Bora, {quem}! O Ortiz virou coletor oficial de batata kkkk',
+      'Aí sim, {quem}! Olha a velocidade dele quando é comida hahaha',
+    ],
+    3: [
+      'QUE CHUVA FOI ESSA, {quem}?! Ele catou TUDO no ar kkkk',
+      'AÍ SIM, {quem}! O cara correu igual atleta por batata hahaha',
+      'Valeu demais, {quem}! A barriga dele tá maior que a plataforma kkkk',
+      'Boraaa, rapaziada! {quem} deixou o Ortiz redondo de batata hahaha',
+    ],
+  },
+  trampolim: {
+    1: [
+      'Salve, {quem}! Ele deu um voozinho atrás de lanche, de boa.',
+      'Boa, {quem}, valeu pelo carinho! Olha ele flutuando feliz.',
+      'Tamo junto, {quem}! Pulo bonito e barriga trabalhando.',
+      'Aí sim, {quem}! Ele voltou do céu mais pesado um pouquinho.',
+    ],
+    2: [
+      'O trampolim jogou ele longe, {quem} kkkk catando lanche no ar',
+      'Ele voando e comendo ao mesmo tempo, {quem}, família hahaha',
+      'Bora, {quem}! Esse voo aí rendeu lanche e risada kkkk',
+      'Aí sim, {quem}! Olha a cara dele no ar, eu não aguento hahaha',
+    ],
+    3: [
+      'ELE VOOU, {quem}! Catando hambúrguer no céu igual passarinho kkkk',
+      'AÍ SIM, {quem}! Que voo foi esse, rapaziada hahaha',
+      'Valeu demais, {quem}! Ele pousou mais redondo do que saiu kkkk',
+      'Boraaa, {quem}! A plataforma quase não aguentou a volta dele hahaha',
+    ],
+  },
+  salada: {
+    1: [
+      'Ih, {quem}... salada atrás dele. Ele fugiu e perdeu uns quilinhos, coitado.',
+      'Salve, {quem}! Ele tá traumatizado com essa salada aqui, de boa.',
+      'Boa, {quem}! O Ortiz correu mais fugindo de salada do que atrás de lanche.',
+      'Tamo junto, {quem}, mas olha a cara de pânico dele com a salada.',
+    ],
+    2: [
+      'A salada perseguindo ele, {quem} kkkk ele tropeçou fugindo',
+      'Ele tem medo de salada, {quem}, eu não aguento hahaha',
+      'Bora, {quem}! Perdeu cinco quilinhos nessa fuga aí kkkk',
+      'Aí sim, {quem}! O pânico dele com verdura é real hahaha',
+    ],
+    3: [
+      'SOCORRO, {quem}! A salada gigante pegou ele de jeito kkkk',
+      'Ele fugiu igual maluco, {quem}! Cinco quilos a menos nessa brincadeira hahaha',
+      'AÍ SIM, {quem}! Nunca vi o Ortiz correr tanto na vida kkkk',
+      'Valeu, {quem}! Agora bora recuperar esses quilinhos, rapaziada hahaha',
+    ],
+  },
+  combo: {
+    1: [
+      'Salve, {quem}, valeu pelo carinho! Mesa cheia e ele feliz da vida.',
+      'Boa, {quem}! Ele encarou aquela mesa toda de boa, acredita?',
+      'Tamo junto, {quem}! Olha a barriga dele depois dessa.',
+      'Aí sim, {quem}! Combo inteiro e nem migalha sobrou.',
+    ],
+    2: [
+      'Combo família inteiro, {quem}! Ele devorou tudo sozinho kkkk',
+      'A plataforma tá rangendo, {quem}, olha isso hahaha',
+      'Bora, {quem}! Ele nem chamou ninguém pra dividir kkkk',
+      'Aí sim, {quem}! A camiseta dele tá pedindo arrego hahaha',
+    ],
+    3: [
+      'MEU DEUS, {quem}! Um combo família INTEIRO e ele comeu sozinho kkkk',
+      'AÍ SIM, {quem}! Olha o tamanho que esse cara ficou, rapaziada hahaha',
+      'Valeu demais, {quem}! A plataforma tá chorando aqui kkkk',
+      'Boraaa, {quem}! Tamo junto, hoje esse Ortiz vira uma bola hahaha',
+    ],
+  },
+  rei: {
+    1: [
+      'Salve, {quem}, valeu pelo carinho! Ele abraçou aquele lanche todo emocionado.',
+      'Boa, {quem}! Olha o respeito dele pelo rei dos lanches.',
+      'Tamo junto, {quem}! Ele tratou o lanche igual troféu, de boa.',
+      'Aí sim, {quem}! Barriga real por aqui agora.',
+    ],
+    2: [
+      'Um Hambúrguer Rei do tamanho dele, {quem}! Ele abraçou o lanche kkkk',
+      'Ele tá virando uma bola, {quem}, olha a camiseta hahaha',
+      'Bora, {quem}! O rei caiu e o Ortiz nem perdoou kkkk',
+      'Aí sim, {quem}! Que cena linda, ele emocionado com comida hahaha',
+    ],
+    3: [
+      'O REI CHEGOU, {quem}! Do tamanho dele e ele devorou TUDO kkkk',
+      'AÍ SIM, {quem}! Valeu demais, olha esse cara redondo, rapaziada hahaha',
+      'MEU DEUS, {quem}! A plataforma tá rangendo de verdade aqui kkkk',
+      'Boraaa, {quem}! Tamo junto, falta pouco pra esse Ortiz virar bola hahaha',
+    ],
+  },
+  lanche: {
+    1: [
+      'Salve, {quem}, valeu pelo carinho! Caiu um lanchinho pra ele, de boa.',
+      'Boa, {quem}! Ele aceita qualquer lanche com um sorriso.',
+      'Tamo junto, {quem}! Mais um quilinho pra conta dele.',
+      'Aí sim, {quem}! Barriguinha trabalhando em silêncio.',
+    ],
+    2: [
+      'Caiu lanche do céu pra ele, {quem} kkkk',
+      'Mais um quilinho pra conta do gordão, {quem} hahaha',
+      'Bora, {quem}! Ele nem mastigou direito de tanta alegria kkkk',
+      'Aí sim, {quem}! Olha a felicidade dele comendo hahaha',
+    ],
+    3: [
+      'QUE LANCHE FOI ESSE, {quem}?! Ele devorou num piscar de olhos kkkk',
+      'AÍ SIM, {quem}! Valeu demais, o cara tá cada vez mais redondo hahaha',
+      'Boraaa, {quem}! A plataforma sentiu esse aí, rapaziada kkkk',
+      'Show, {quem}! Tamo junto nessa missão de engordar ele hahaha',
+    ],
+  },
   meta: [
-    'ELE VIROU O GORDÃO, família! A plataforma quebrou kkkk',
-    'caiu de bunda com a barriga cheia, eu não aguento hahaha',
+    'ELE VIROU O GORDÃO, família! A plataforma quebrou com ele kkkk',
+    'META BATIDA, rapaziada! Caiu de bunda com a barriga cheia hahaha',
+    'AÍ SIM! O Ortiz virou uma bola e a plataforma não aguentou kkkk',
+    'Boraaa, família! Rodada nova, magrinho de novo, tamo junto hahaha',
   ],
   chat: [
-    '{quem}, boa! Tô de olho no chat e no Ortiz virando uma bola kkkk',
-    'Fala, {quem}! Aqui quem responde sou eu, o Ortiz tá ocupado mastigando hahaha',
-    '{quem}, anotado! Enquanto isso a plataforma tá rangendo com ele kkkk',
-    'Boa, {quem}! O Ortiz ouviu, mas a boca dele tá cheia de hambúrguer hahaha',
+    'Salve, {quem}! Tamo junto, tô de olho no chat e no Ortiz virando uma bola.',
+    'Fala, {quem}! De boa por aqui, e o Ortiz só mastigando em silêncio kkkk',
+    'Boa, {quem}! Anotado. Enquanto isso a plataforma tá rangendo com ele hahaha',
+    'Aí sim, {quem}! Valeu por colar na live, família.',
     '{quem}, tamo junto! Olha a barriga dele balançando no pulo kkkk',
     'Entendi, {quem}. Agora segura que o gordão vai pular de novo hahaha',
+    'Salve, {quem}! De boa? Aqui a missão é deixar esse cara redondo.',
+    'Boa demais, {quem}! O Ortiz ouviu, mas tá ocupado comendo kkkk',
+    '{quem}, show! Bora torcer pra esse cara virar uma bola hoje.',
+    'Fala comigo, {quem}! Chat animado e barriga crescendo por aqui hahaha',
+    'Valeu, {quem}! Tamo junto nessa, rapaziada.',
+    '{quem}, de boa demais. Olha ele pulando todo feliz atrás de lanche.',
   ],
-  chegada: ['chegou gente nova pra ver o gordão, família!', 'ele já tá de olho em quem chegou kkkk'],
-  monologo: ['ele resmungando de fome é meu programa favorito kkkk', 'a plataforma rangendo e ele nem aí, família hahaha'],
+  chegada: [
+    'Salve, {quem}! Chegou na hora boa, o Ortiz tá virando uma bola.',
+    'Aí sim, {quem}! Bem-vindo à família, de boa por aqui.',
+    'Boa, {quem}! Cola aí que a missão é engordar esse cara.',
+    'Tamo junto, {quem}! Senta aí e olha a plataforma rangendo kkkk',
+  ],
+  social: [
+    'Aí sim, {quem}! Valeu pelo carinho com a live, tamo junto.',
+    'Salve, {quem}! Família crescendo e o Ortiz engordando junto.',
+    'Boa, {quem}! De boa demais, valeu por fortalecer.',
+    'Show, {quem}! Bora deixar esse cara redondo, rapaziada.',
+  ],
+  monologo: [
+    'Rapaziada, olha esse Ortiz pulando atrás de lanche. Bora deixar esse cara redondo hoje.',
+    'De boa por aqui, família. A plataforma rangendo e ele nem aí kkkk',
+    'Salve pra quem tá chegando! A missão é simples: engordar esse cara até virar bola.',
+    'Tamo junto, família. Olha a barriga dele balançando no pulo hahaha',
+    'Aí sim, ele tá focado no hambúrguer. Quero ver esse Ortiz redondo hoje.',
+    'Bora, rapaziada! Falta pouco pra plataforma não aguentar mais ele kkkk',
+    'De boa, chat. Ele mastiga, eu converso, e a barriga só cresce.',
+    'Show demais esse pulo dele. Imagina quando tiver o dobro do tamanho hahaha',
+  ],
   geral: [
-    'ihhh, a plataforma não aguenta mais ele kkkk',
-    'ele tá virando uma bola, {quem} hahaha',
-    'olha a barriga dele balançando no pulo kkkk',
+    'Ihhh, a plataforma não aguenta mais ele kkkk',
+    'Ele tá virando uma bola, {quem} hahaha',
+    'Olha a barriga dele balançando no pulo, {quem} kkkk',
+    'Aí sim, {quem}! Tamo junto nessa missão de engordar ele.',
   ],
 };
-// o Ortiz só entra de vez em quando depois da resposta do streamer,
-// resmungando de boca cheia sem responder o comentário de novo
-const PRONTAS_ORTIZ_APARTE = [
-  'Nhac... ouvi isso daqui, mas minha boca tá ocupada.',
-  'Nhac nhac. A plataforma rangeu, mas eu continuo pulando.',
-  'Mastigando aqui, família. A barriga tá trabalhando.',
-  'Nhac. Se for hambúrguer, eu aceito. Se for salada, eu fujo.',
-];
+// intensidade da reação/voz conforme o tamanho do que aconteceu:
+// 1 tranquilo (cena pequena), 2 animado, 3 agitado (cena grande/meta).
+// Os kg da cena já vêm multiplicados pela quantidade.
+function intensidadeDaCena(kg, tipo) {
+  if (tipo === 'meta') return 3;
+  const a = Math.abs(Number(kg) || 0);
+  if (a >= 15) return 3;
+  if (a >= 5) return 2;
+  return 1;
+}
+const ENERGIA_TEXTO = {
+  1: 'cena pequena: agradeça tranquilo e gentil, energia calma, sem gritar',
+  2: 'cena média: reaja animado e rindo, energia de streamer empolgado',
+  3: 'cena GRANDE: fique MUITO agitado e empolgado, como gol em final, rindo alto e agradecendo com euforia',
+};
 function chaveCenaStreamer(cena) {
   const c = String(cena || '').toLowerCase();
   if (CENAS[c]) return c;
@@ -551,50 +604,56 @@ function chaveCenaStreamer(cena) {
   return '';
 }
 function fraseProntaStreamer(ctx) {
-  const lista = PRONTAS_STREAMER[chaveCenaStreamer(ctx.cena)] || PRONTAS_STREAMER[ctx.tipo] || PRONTAS_STREAMER.geral;
-  return daPilha('streamer:' + (chaveCenaStreamer(ctx.cena) || ctx.tipo || 'geral'), lista)
+  const cena = chaveCenaStreamer(ctx.cena);
+  const intensidade = ctx.intensidade || intensidadeDaCena(ctx.kg, ctx.tipo);
+  let lista = cena ? PRONTAS_STREAMER[cena]?.[intensidade] : PRONTAS_STREAMER[ctx.tipo];
+  if (!lista) lista = PRONTAS_STREAMER.geral;
+  const chave = 'streamer:' + (cena ? cena + ':' + intensidade : ctx.tipo || 'geral');
+  return daPilha(chave, lista)
     .replaceAll('{quem}', limpaNome(ctx.nome, ctx.quem) || 'você');
 }
 const pesoTexto = (peso) => {
   if (!peso) return contextoPeso();
   if (typeof peso === 'string') return peso.slice(0, 120);
-  return `Peso do menino: ${peso.kg ?? ''} kg (fase ${peso.faseNome || ''}), faltam ${peso.falta ?? ''} kg para virar o Gordão.`;
+  return `Peso do Ortiz: ${peso.kg ?? ''} kg (fase ${peso.faseNome || ''}), faltam ${peso.falta ?? ''} kg para virar o Gordão.`;
 };
 // uma fala do streamer ao contexto real (IA -> frase pronta contextualizada).
-// No chat ele é o respondente principal: nomeia a pessoa e responde direto.
-// Nas cenas ele só reage, depois do agradecimento do Ortiz.
+// Ele é a ÚNICA voz da live: responde o chat nomeando a pessoa, agradece
+// as cenas com energia proporcional ao tamanho e incentiva a engordar o
+// Ortiz — sem pedir nada, sem nome de presente e sem repetir frases.
 async function reagirStreamer(ctx) {
   const cena = chaveCenaStreamer(ctx.cena);
+  const intensidade = ctx.intensidade || intensidadeDaCena(ctx.kg, ctx.tipo);
   const nome = limpaNome(ctx.nome, ctx.quem);
   const comentario = String(ctx.comentario || '').slice(0, 150);
   if (ctx.tipo === 'chat' && RE_CUIDADO.test(comentario)) {
     const texto = `${nome}, agora falando sério: você importa, viu? Procura alguém de confiança ou liga pro CVV, no 188. É de graça, a qualquer hora. Se cuida.`;
-    return { texto, fonte: 'cuidado', rindo: false };
+    return { texto, fonte: 'cuidado', rindo: false, intensidade: 1 };
   }
   if (ctx.tipo === 'chat' && RE_SALVE.test(comentario)) {
     const texto = daPilha('streamer:salve', [
-      `{quem}, salve pra ninguém não. Fala comigo aqui que eu respondo kkkk`,
-      `{quem}, eu não mando recado pra terceiro. Quem quiser, cola na live hahaha`,
-      `Aí não, {quem}. Minha conversa é com quem tá no chat agora.`,
+      `{quem}, salve pra você que tá aqui! Pra terceiro eu não mando não, de boa kkkk`,
+      `Tamo junto, {quem}! Recado pra fora da live eu não mando, mas com você eu converso hahaha`,
+      `Aí não, {quem}, de boa. Minha conversa é com quem tá no chat agora, igual você.`,
+      `Salve, {quem}! Quem quiser falar comigo cola na live que eu respondo, show?`,
     ]).replaceAll('{quem}', nome);
-    return { texto, fonte: 'pronta', rindo: /kkk|haha/i.test(texto) };
+    return { texto, fonte: 'pronta', rindo: /kkk|haha/i.test(texto), intensidade: 1 };
   }
   const pedido = ctx.tipo === 'chat' ? [
     pesoTexto(ctx.peso),
     `Comentário do chat de ${nome}: "${comentario}"`,
-    `Responda DIRETAMENTE a ${nome}, chamando pelo nome, como streamer lendo o chat. Primeiro a resposta de verdade ao que foi perguntado/comentado; depois, se couber, uma zoeira curta com o Ortiz e o peso dele. Até 26 palavras. Não repita estas falas recentes nem o começo delas: ${sessao.recentes.join(' | ') || 'nenhuma'}`,
+    `Responda DIRETAMENTE a ${nome}, chamando pelo nome, com cordialidade de streamer jovem (gíria leve e variada, sem forçar). Primeiro a resposta de verdade ao que foi perguntado/comentado; depois, se couber, uma zoeira curta com o Ortiz ou um incentivo genérico pra engordar ele. Até 26 palavras. NUNCA repita estas falas recentes, nem o começo, nem a estrutura delas — varie abertura e gíria: ${sessao.recentes.join(' | ') || 'nenhuma'}`,
     RE_FE.test(comentario) ? '(Fala de Deus/fé: responda com respeito e sinceridade, sem piada e sem ironia.)' : '',
     sessao.fila.filter(i => i.tipo === 'comentario').length > 5 ? '(O chat está cheio: responda bem curto, até 15 palavras.)' : '',
   ].filter(Boolean).join('\n') : [
     `Cena acontecendo agora: ${cena ? CENAS[cena].rotulo + ' — ' + DESCRICAO_CENA[cena] : ctx.tipo || 'cena do Ortiz pulando atrás de lanche'}.`,
     ctx.quem || ctx.nome ? `Quem fez acontecer foi ${nome}.` : '',
-    ctx.falaMenino ? `O Ortiz acabou de falar: "${String(ctx.falaMenino).slice(0, 200)}".` : '',
     pesoTexto(ctx.peso),
-    'Reaja a isso como streamer, curto e natural, zoando o Ortiz, o peso dele e a plataforma. Até 16 palavras.',
+    `Tamanho do que aconteceu: ${ENERGIA_TEXTO[intensidade]}. ${ctx.quem || ctx.nome ? `Agradeça ${nome} pelo nome e pelo carinho, sem dizer o que a pessoa mandou.` : ''} Reaja curto e natural, zoando o Ortiz, o peso dele e a plataforma, e se couber incentive o chat a deixar ele redondo. Até 18 palavras. NUNCA repita estas falas recentes, nem o começo delas: ${sessao.recentes.join(' | ') || 'nenhuma'}`, 
   ].filter(Boolean).join('\n');
   let texto = limpaFala(
     await chamaIA(PERSONA_STREAMER, pedido, ctx.tipo === 'chat' ? 90 : 60),
-    ctx.tipo === 'chat' ? 26 : 16,
+    ctx.tipo === 'chat' ? 26 : 18,
   );
   const fonte = texto ? IA_NOME : 'pronta';
   if (!texto) texto = fraseProntaStreamer(ctx);
@@ -602,7 +661,7 @@ async function reagirStreamer(ctx) {
   if (ctx.tipo === 'chat' && nome && !new RegExp(`\\b${nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(texto)) {
     texto = `${nome}, ${texto.charAt(0).toLowerCase()}${texto.slice(1)}`;
   }
-  return { texto, fonte, rindo: /kkk|haha|rsrs/i.test(texto) };
+  return { texto, fonte, rindo: /kkk|haha|rsrs/i.test(texto), intensidade };
 }
 app.post('/streamer/reage', async (req, res) => {
   const ctx = {
@@ -611,7 +670,9 @@ app.post('/streamer/reage', async (req, res) => {
     quem: String(req.body?.quem || '').replace(/^@/, '').slice(0, 40),
     nome: String(req.body?.nome || '').slice(0, 40),
     comentario: String(req.body?.comentario || '').slice(0, 160),
-    falaMenino: String(req.body?.falaMenino || req.body?.falaCida || '').slice(0, 240),
+    kg: Number(req.body?.kg) || 0,
+    qtd: Math.max(1, Number(req.body?.qtd) || 1),
+    intensidade: [1, 2, 3].includes(Number(req.body?.intensidade)) ? Number(req.body.intensidade) : undefined,
     peso: req.body?.peso || req.body?.meta,
   };
   res.json(await reagirStreamer(ctx));
@@ -621,7 +682,8 @@ app.post('/streamer/reage', async (req, res) => {
 app.post('/streamer/voz', async (req, res) => {
   const texto = limpaFala(String(req.body?.texto || '').slice(0, 240), 40);
   if (!texto) return res.status(400).json({ ok: false, motivo: 'texto vazio' });
-  const { audio } = await gerarAudio(texto, 'streamer');
+  const intensidade = [1, 2, 3].includes(Number(req.body?.intensidade)) ? Number(req.body.intensidade) : 1;
+  const { audio } = await gerarAudio(texto, 'streamer', { intensidade });
   const buf = audio && audios.get(audio.split('/').pop())?.buf;
   if (!buf) return res.status(501).json({ ok: false, motivo: 'sem voz configurada; usar speechSynthesis' });
   res.set('Content-Type', 'audio/mpeg');
@@ -637,14 +699,25 @@ function textoPraVoz(t) {
     .replace(/\.{2,}|…/g, ',').replace(/([!?])[!?]+/g, '$1').replace(/[~*_#"“”]/g, '')
     .replace(/\s{2,}/g, ' ').trim();
 }
-async function vozFish(texto, quem, feliz) {
+// parâmetros de voz por intensidade da cena: quanto maior o que
+// aconteceu, mais rápida, aguda e alta a voz do streamer
+const VOZ_INTENSIDADE = {
+  1: { fishTag: '', fishSpeed: 1.0, fishVolume: 0, elevenStyle: .25, elevenStability: .5, elevenSpeed: 1.0, edgeRate: '+7%', edgePitch: '+16Hz' },
+  2: { fishTag: '[excited] ', fishSpeed: 1.08, fishVolume: 2, elevenStyle: .45, elevenStability: .42, elevenSpeed: 1.06, edgeRate: '+16%', edgePitch: '+30Hz' },
+  3: { fishTag: '[excited] ', fishSpeed: 1.18, fishVolume: 5, elevenStyle: .7, elevenStability: .32, elevenSpeed: 1.14, edgeRate: '+28%', edgePitch: '+48Hz' },
+};
+async function vozFish(texto, quem, feliz, intensidade = 1) {
   const voz = VOZES[quem].fish;
   if (!FISH_API_KEY || !voz) return null;
   try {
     const r = await fetch('https://api.fish.audio/v1/tts', {
       method: 'POST', signal: AbortSignal.timeout(40000),
       headers: { Authorization: `Bearer ${FISH_API_KEY}`, 'Content-Type': 'application/json', model: FISH_MODEL },
-      body: JSON.stringify({ text: (feliz ? '[excited] ' : '') + textoPraVoz(texto), reference_id: voz, format: 'mp3', mp3_bitrate: 64, latency: 'balanced', normalize: true }),
+      body: JSON.stringify({
+        text: ((VOZ_INTENSIDADE[intensidade]?.fishTag) || (feliz ? '[excited] ' : '')) + textoPraVoz(texto),
+        reference_id: voz, format: 'mp3', mp3_bitrate: 64, latency: 'balanced', normalize: true,
+        prosody: { speed: VOZ_INTENSIDADE[intensidade]?.fishSpeed ?? 1, volume: VOZ_INTENSIDADE[intensidade]?.fishVolume ?? 0 },
+      }),
     });
     if (!r.ok) throw new Error('Fish ' + r.status + ' ' + (await r.text()).slice(0, 200));
     const buf = Buffer.from(await r.arrayBuffer());
@@ -652,14 +725,14 @@ async function vozFish(texto, quem, feliz) {
     return buf;
   } catch (e) { console.log('Erro Fish (' + quem + '):', e.message); sessao.ultimoErro = e.message; return null; }
 }
-async function vozEleven(texto, quem) {
+async function vozEleven(texto, quem, intensidade = 1) {
   const voz = VOZES[quem].eleven;
   if (!ELEVEN_API_KEY || !voz) return null;
   try {
     const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voz)}?output_format=mp3_44100_64`, {
       method: 'POST', signal: AbortSignal.timeout(40000),
       headers: { 'xi-api-key': ELEVEN_API_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-      body: JSON.stringify({ text: textoPraVoz(texto), model_id: ELEVEN_MODEL, language_code: 'pt', voice_settings: { stability: .45, similarity_boost: .8, style: .3 } }),
+      body: JSON.stringify({ text: textoPraVoz(texto), model_id: ELEVEN_MODEL, language_code: 'pt', voice_settings: { stability: VOZ_INTENSIDADE[intensidade]?.elevenStability ?? .45, similarity_boost: .8, style: VOZ_INTENSIDADE[intensidade]?.elevenStyle ?? .3, speed: VOZ_INTENSIDADE[intensidade]?.elevenSpeed ?? 1 } }),
     });
     if (!r.ok) throw new Error('Eleven ' + r.status + ' ' + (await r.text()).slice(0, 200));
     const buf = Buffer.from(await r.arrayBuffer());
@@ -667,9 +740,9 @@ async function vozEleven(texto, quem) {
     return buf;
   } catch (e) { console.log('Erro ElevenLabs (' + quem + '):', e.message); sessao.ultimoErro = e.message; return null; }
 }
-const edges = new Map(); // uma conexão Edge por personagem, reusada
+const edges = new Map(); // conexão Edge do streamer, reusada
 let filaEdge = Promise.resolve(); // serializa: a mesma conexão não toca duas falas juntas
-function vozEdge(texto, quem) {
+function vozEdge(texto, quem, intensidade = 1) {
   const run = async () => {
     const cfg = VOZES[quem];
     try {
@@ -679,7 +752,8 @@ function vozEdge(texto, quem) {
         await edge.setMetadata(cfg.edge, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
         edges.set(quem, edge);
       }
-      const { audioStream } = edge.toStream(textoPraVoz(texto).replace(/[<>&]/g, ' '), { rate: cfg.rate, pitch: cfg.pitch });
+      const vi = VOZ_INTENSIDADE[intensidade];
+      const { audioStream } = edge.toStream(textoPraVoz(texto).replace(/[<>&]/g, ' '), { rate: vi?.edgeRate || cfg.rate, pitch: vi?.edgePitch || cfg.pitch });
       const chunks = [];
       await new Promise((res, rej) => {
         const timer = setTimeout(() => rej(new Error('timeout')), 30000);
@@ -703,14 +777,14 @@ function vozEdge(texto, quem) {
   return p;
 }
 const cacheVoz = new Map(); // voz das frases prontas repetidas (monólogos), pra não pagar de novo
-async function gerarAudio(texto, quem, { feliz = false, guardar = false } = {}) {
-  const chave = quem + '|' + texto;
+async function gerarAudio(texto, quem, { feliz = false, guardar = false, intensidade = 1 } = {}) {
+  const chave = quem + '|' + intensidade + '|' + texto;
   let buf = guardar ? cacheVoz.get(chave) : null;
   let qual = 'guardado';
   if (!buf) {
-    buf = await vozFish(texto, quem, feliz); qual = 'fish';
-    if (!buf) { buf = await vozEleven(texto, quem); qual = 'eleven'; }
-    if (!buf) { buf = await vozEdge(texto, quem); qual = 'microsoft'; }
+    buf = await vozFish(texto, quem, feliz, intensidade); qual = 'fish';
+    if (!buf) { buf = await vozEleven(texto, quem, intensidade); qual = 'eleven'; }
+    if (!buf) { buf = await vozEdge(texto, quem, intensidade); qual = 'microsoft'; }
     if (buf && guardar) {
       cacheVoz.set(chave, buf);
       if (cacheVoz.size > 300) cacheVoz.delete(cacheVoz.keys().next().value);
@@ -731,6 +805,7 @@ const sessao = {
   ultimaFala: Date.now(), ultimoTocou: 0, ultimoComentario: 0, ultimaChegada: 0,
   ultimoStreamer: 0, ultimaBoasVindasSocial: 0,
   recentes: [], vistos: new Map(), respondidos: new Map(), presenteRecente: new Map(),
+  baralhoChat: [], pulados: new Set(),
   ultimoErro: '',
 };
 const chavePessoa = (i) => String(i.arroba || i.nome || '').toLowerCase();
@@ -797,73 +872,80 @@ function resolveEspera(id) { const f = esperas.get(id); if (f) f(); }
 const timeoutFala = (texto, audio) =>
   Math.min(32000, Math.max(7000, 5000 + texto.length * (audio ? 105 : 125)));
 
-// emite uma fala e espera ela terminar de tocar na tela que fala
-async function falaEespera({ quem, texto, nome = '', arroba = '', foto = '', pergunta = '', presenteImg = null, qtd = 0, rindo = false, feliz = false, guardar = false }) {
+// emite uma fala DO STREAMER (única voz da live; o Ortiz não fala) e
+// espera ela terminar de tocar na tela que fala. A intensidade viaja
+// junto: o cliente levanta o volume e o TTS de reserva acelera também.
+async function falaEespera({ texto, nome = '', arroba = '', foto = '', presenteImg = null, qtd = 0, rindo = false, feliz = false, guardar = false, intensidade = 1 }) {
   const txt = semPresente(texto).slice(0, 320);
-  const { audio, qual } = await gerarAudio(txt, quem, { feliz, guardar });
+  const { audio, qual } = await gerarAudio(txt, 'streamer', { feliz, guardar, intensidade });
   const id = randomUUID();
   const tocou = espera(id, timeoutFala(txt, audio));
   sessao.ultimaFala = Date.now();
-  io.emit('fala', { id, quem, texto: txt, audio, nome, arroba, foto, pergunta, presenteImg, qtd, rindo: !!rindo });
-  console.log('Fala enviada: [' + quem + ']', nome || '-', '|', txt.slice(0, 70), '| voz:', qual);
+  io.emit('fala', { id, quem: 'streamer', texto: txt, audio, nome, arroba, foto, presenteImg, qtd, rindo: !!rindo, intensidade });
+  console.log('Fala enviada: [streamer]', nome || '-', '|', txt.slice(0, 70), '| voz:', qual, '| intensidade:', intensidade);
   await tocou;
   sessao.ultimoTocou = Date.now();
   return txt;
 }
-// reação do streamer às cenas/monólogos: probabilidade + cooldown curto
-// de 10 s para não virar falatório (meta força). Ele sempre fala DEPOIS do
-// Ortiz, porque a fila é sequencial — nunca por cima dele.
-async function talvezStreamer(ctx, chance, forcar = false) {
-  if (!forcar && (Math.random() > chance || Date.now() - sessao.ultimoStreamer < 10000)) return;
+// fala do streamer fora do chat. Cena e meta ele SEMPRE agradece/reage,
+// com energia e voz proporcionais ao tamanho; chegada/social/monólogo
+// são ocasionais (chance + cooldown) pra não virar falatório.
+async function streamerFala(ctx, chance = 1, forcar = false) {
+  if (!forcar && (Math.random() > chance || Date.now() - sessao.ultimoStreamer < 8000)) return null;
   sessao.ultimoStreamer = Date.now();
-  const { texto, rindo } = await reagirStreamer(ctx);
-  await falaEespera({
-    quem: 'streamer', texto, rindo,
+  const { texto, rindo, intensidade } = await reagirStreamer(ctx);
+  const txt = await falaEespera({
+    texto, rindo, intensidade,
     nome: ctx.nome || '', arroba: ctx.arroba || '', foto: ctx.foto || '',
     presenteImg: ctx.presenteImg || null, qtd: ctx.qtd || 0,
+    feliz: intensidade >= 3,
   });
+  anotaFalaRecente(txt);
+  return txt;
 }
-// resposta DIRETA ao chat: o streamer sempre responde, nomeando a pessoa.
+// resposta DIRETA ao chat: o streamer responde a maioria nomeando a
+// pessoa, mas pula um ou outro de vez em quando, como streamer de
+// verdade (baralho de 10: 8 respostas e 2 pulos em ordem sorteada).
+// Quem mandou presente há pouco, quem foi pulado da última vez e
+// comentário delicado/de fé sempre são respondidos.
 // Cooldown de só 3 s entre o começo de duas falas dele, apenas para não
-// atropelar cena/agradecimento — como a fila é sequencial, se houver cena
-// tocando ele responde logo depois dela.
+// atropelar cena — como a fila é sequencial, se houver cena tocando ele
+// responde logo depois dela.
+function decideResponderChat(it) {
+  const chave = chavePessoa(it);
+  if (RE_CUIDADO.test(it.texto) || RE_FE.test(it.texto) || RE_SALVE.test(it.texto)) return true;
+  if (Date.now() - (sessao.presenteRecente.get(chave) || 0) < 3 * 60e3) return true; // mandou presente: prioridade
+  if (sessao.pulados.has(chave)) { sessao.pulados.delete(chave); return true; } // pulado uma vez, não duas
+  if (!sessao.baralhoChat.length) {
+    sessao.baralhoChat = [true, true, true, true, true, true, true, true, false, false]
+      .sort(() => Math.random() - .5);
+  }
+  const responde = sessao.baralhoChat.pop();
+  if (!responde) sessao.pulados.add(chave);
+  return responde;
+}
 async function streamerRespondeChat(it) {
   const esperaMs = sessao.ultimoStreamer + 3000 - Date.now();
   if (esperaMs > 0) await new Promise((r) => setTimeout(r, esperaMs));
   sessao.ultimoStreamer = Date.now();
-  const { texto, rindo } = await reagirStreamer({
+  const { texto, rindo, intensidade } = await reagirStreamer({
     tipo: 'chat', quem: it.arroba, nome: it.nome, foto: it.foto, comentario: it.texto,
   });
   await falaEespera({
-    quem: 'streamer', texto, rindo,
+    texto, rindo, intensidade,
     nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
-    pergunta: it.texto,
   });
   return texto;
 }
 
-// ---------------- textos do menino (IA ou frase pronta)
-async function textoCena(it) {
-  const n = limpaNome(it.nome, it.arroba);
-  const kgTxt = it.kg < 0 ? `tirou ${Math.abs(it.kg)} kg dele` : `somou ${it.kg} kg nele`;
-  const pedido = `${contextoPeso()}
-Acabou de acontecer esta cena: ${DESCRICAO_CENA[it.cena]}.
-Quem fez acontecer foi ${n}${it.qtd > 1 ? ` (caprichou, foram ${it.qtd} de uma vez)` : ''}, e isso ${kgTxt}.
-Fale com ${n} pelo nome, de boca cheia: agradeça pelo lanche E/OU reclame/implicante do jeitão esfomeado dele (na salada, reclame do susto). Até 26 palavras. Não diga o que ${n} mandou, nem nome de presente, e não peça nada. Não repita estas falas recentes: ${sessao.recentes.join(' | ') || 'nenhuma'}`;
-  return limpaFala(await chamaIA(PERSONA_MENINO, pedido, 90), 26)
-    || daPilha('cena:' + it.cena, PRONTAS_CENA[it.cena] || PRONTAS_CENA.lanche)(n);
-}
-async function textoMeta(it) {
-  const pedido = `O menino acabou de bater a meta: virou o Gordão com ${PESO_META} kg, a plataforma quebrou com o peso dele, ele caiu de bunda numa nuvem de poeira e a rodada recomeçou magrinho com ${PESO_INICIAL} kg. ${it.nome ? `Quem ajudou a fechar foi ${limpaNome(it.nome, it.arroba)}.` : ''} ${contextoPeso()}
-Anuncie a conquista pra live, de boca cheia e emocionado do seu jeito, e já avise que a comilança recomeça do zero. Até 26 palavras, sem pedir nada e sem nome de presente.`;
-  return limpaFala(await chamaIA(PERSONA_MENINO, pedido, 90), 26)
-    || daPilha('prontaMeta', PRONTAS_META)();
+function anotaFalaRecente(txt) {
+  sessao.recentes.push(String(txt).slice(0, 90));
+  if (sessao.recentes.length > 12) sessao.recentes.shift(); // memória anti-repetição da IA
 }
 function anotaResposta(it, txt) {
   sessao.respondidos.set(chavePessoa(it), Date.now());
   if (sessao.respondidos.size > 500) sessao.respondidos.clear();
-  sessao.recentes.push(txt.slice(0, 90));
-  if (sessao.recentes.length > 5) sessao.recentes.shift();
+  anotaFalaRecente(txt);
 }
 
 async function processaItem(it) {
@@ -878,63 +960,45 @@ async function processaItem(it) {
     });
     console.log('Cena:', it.cena, '|', it.nome, 'x' + (it.qtd || 1), '|', it.kg, 'kg');
     await fim;
-    const txt = await textoCena(it);
-    anotaResposta(it, txt);
-    await falaEespera({
-      quem: 'menino', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
-      presenteImg: it.presenteImg || null, qtd: it.qtd || 1,
-      feliz: it.cena === 'rei' || it.cena === 'combo',
-    });
-    await talvezStreamer(
-      { tipo: 'cena', cena: it.cena, quem: it.arroba, nome: it.nome, foto: it.foto, falaMenino: txt, presenteImg: it.presenteImg, qtd: it.qtd },
-      .65,
+    // o Ortiz não fala: quem agradece/reage é o streamer, sempre,
+    // com energia e voz proporcionais ao tamanho da cena
+    const txt = await streamerFala(
+      { tipo: 'cena', cena: it.cena, quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto, presenteImg: it.presenteImg, qtd: it.qtd, kg: it.kg },
+      1, true,
     );
+    if (txt) sessao.respondidos.set(chavePessoa(it), Date.now());
     return;
   }
   if (it.tipo === 'meta') {
-    const txt = await textoMeta(it);
-    await falaEespera({
-      quem: 'menino', texto: txt, feliz: true,
-      nome: it.nome || '', arroba: it.arroba || '', foto: it.foto || '',
-    });
-    await talvezStreamer(
-      { tipo: 'meta', quem: it.arroba, nome: it.nome, foto: it.foto, falaMenino: txt },
-      1, true, // meta batida: o streamer sempre comemora junto
+    await streamerFala(
+      { tipo: 'meta', quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto, kg: PESO_META },
+      1, true, // meta batida: euforia máxima do streamer
     );
     return;
   }
   if (it.tipo === 'comentario') {
     sessao.cenasSeguidas = 0;
-    // quem responde o chat é o streamer, direto e nomeando a pessoa;
-    // o Ortiz não responde o mesmo comentário (sem duplicar)
+    // responde a maioria, pula um ou outro de vez em quando (natural);
+    // quem mandou presente tem prioridade e nunca é pulado
+    if (!decideResponderChat(it)) {
+      console.log('Chat pulado (natural):', it.nome, '→', String(it.texto).slice(0, 60));
+      return;
+    }
     const txt = await streamerRespondeChat(it);
     anotaResposta(it, txt);
-    // de vez em quando o Ortiz só resmunga de boca cheia depois, sem
-    // competir nem responder de novo — e nunca em comentário delicado
-    if (!RE_CUIDADO.test(it.texto) && Math.random() < .15) {
-      await falaEespera({
-        quem: 'menino', texto: daPilha('ortizAparte', PRONTAS_ORTIZ_APARTE),
-        nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
-      });
-    }
     return;
   }
   if (it.tipo === 'chegada') {
-    const txt = daPilha('chegada', PRONTAS_CHEGADA)(limpaNome(it.nome, it.arroba));
-    await falaEespera({ quem: 'menino', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '' });
-    await talvezStreamer({ tipo: 'chegada', quem: it.arroba, nome: it.nome, foto: it.foto, falaMenino: txt }, .25);
+    await streamerFala({ tipo: 'chegada', quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto }, .8);
     return;
   }
   if (it.tipo === 'social') {
-    const lista = PRONTAS_SOCIAL[it.socialTipo] || PRONTAS_SOCIAL.follow;
-    const txt = daPilha('social:' + it.socialTipo, lista)(limpaNome(it.nome, it.arroba));
-    await falaEespera({ quem: 'menino', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '' });
+    await streamerFala({ tipo: 'social', quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto }, .9);
     return;
   }
   if (it.tipo === 'monologo') {
-    const txt = daPilha('monologo', PRONTAS_MONOLOGO);
-    await falaEespera({ quem: 'menino', texto: txt, guardar: true });
-    await talvezStreamer({ tipo: 'monologo', falaMenino: txt }, .30);
+    // chat quieto: o streamer puxa assunto e incentiva a engordar o Ortiz
+    await streamerFala({ tipo: 'monologo' }, 1, true);
   }
 }
 async function processa() {
@@ -952,7 +1016,7 @@ async function processa() {
   }
   if (sessao.fila.length) processa(); // chegou item bem na hora de esvaziar
 }
-// resmunga sozinha quando o chat fica quieto (frases prontas: não gasta IA)
+// chat quieto: o streamer puxa assunto sozinho (frases prontas: não gasta IA)
 setInterval(() => {
   if (!MONOLOGO_SEG || !io.engine.clientsCount) return;
   if (![...io.sockets.sockets.values()].some(x => x.data.iniciou)) return;
@@ -1227,8 +1291,8 @@ io.on('connection', (s) => {
     s.data.iniciou = true;
     s.data.teste = !!teste;
     // `voz` pode ser booleano (quer ser a tela que fala) ou o id de uma voz
-    // Fish (padrão antigo): id comprido vira a voz do menino nesta sessão
-    if (typeof voz === 'string' && /^[a-z0-9-]{20,}$/i.test(voz.trim())) VOZES.menino.fish = voz.trim();
+    // Fish (padrão antigo): id comprido vira a voz do streamer nesta sessão
+    if (typeof voz === 'string' && /^[a-z0-9-]{20,}$/i.test(voz.trim())) VOZES.streamer.fish = voz.trim();
     const querVoz = voz !== false;
     const atual = telaVoz && io.sockets.sockets.get(telaVoz);
     if (querVoz && (!teste || !atual || atual.data.teste)) defineVoz(s.id);
@@ -1237,7 +1301,7 @@ io.on('connection', (s) => {
   kg: pesoEstado.kg,
   fase: FASES_PESO[faseDoPeso(pesoEstado.kg)].nome, live: estadoLive() });
     s.emit('status', {
-      texto: `Voz do menino: ${vozPrincipal('menino')} · Voz do streamer: ${vozPrincipal('streamer')} · IA: ${IA_NOME}`,
+      texto: `Voz do streamer: ${vozPrincipal('streamer')} · IA: ${IA_NOME}`, 
       ok: true,
     });
     sessao.ultimaFala = Date.now();
@@ -1296,5 +1360,5 @@ io.on('connection', (s) => {
 });
 
 http.listen(PORT, () => console.log('Menino Lanche no ar na porta', PORT,
-  '| IA:', IA_NOME, '| voz menino:', vozPrincipal('menino'), '| voz streamer:', vozPrincipal('streamer'),
+  '| IA:', IA_NOME, '| voz streamer:', vozPrincipal('streamer'),
   TIKTOK_USERNAME ? '| live do env: @' + TIKTOK_USERNAME : ''));

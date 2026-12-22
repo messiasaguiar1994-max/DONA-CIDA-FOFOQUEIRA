@@ -1,9 +1,10 @@
 // ============================================================================
 // MENINO LANCHE — cliente completo (Three.js + Socket.IO), tela VERTICAL:
 // streamer de máscara em facecam grande em cima (1/3), jogo embaixo (2/3).
-// Um menino pula de plataforma flutuante em plataforma colhendo lanches e
+// O Ortiz pula de plataforma flutuante em plataforma colhendo lanches e
 // engordando até virar o Gordão (130 kg); aí a plataforma quebra, ele cai
-// de bunda e a rodada recomeça magrinho.
+// de bunda e a rodada recomeça magrinho. O Ortiz NÃO fala (sem voz, sem
+// balão): quem conversa com o chat é só o streamer, e só por voz.
 //
 // Parâmetros da URL:
 //   ?user=@arroba   live do TikTok que o servidor deve ouvir
@@ -601,7 +602,7 @@ const menino = {
   estado: 'parado', tEstado: 0, espera: .6,
   de: new THREE.Vector3(), para: new THREE.Vector3(), durPulo: 1, alturaPulo: 1.6,
   platAtual: plataformas[0], platAlvo: null,
-  comendo: 0, dancando: 0, caindo: 0, falando: false,
+  comendo: 0, dancando: 0, caindo: 0,
   kgServidor: PESO_INICIAL, kgVisual: PESO_INICIAL, faseVisual: 0,
   ultimaCena: performance.now(), entediadoAte: 0, felizAte: 0,
 };
@@ -1298,14 +1299,14 @@ function preenchePresente(el, presenteImg, icone) {
 // ---------------------------------------------------------------- fila de falas
 const filaFalas = [];
 let falandoAgora = false;
-let meninoFalando = false, streamerFalando = false;
+let streamerFalando = false;
 const audioEl = new Audio();
 audioEl.preload = 'auto';
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 function estimaDuracao(texto) {
   return clamp(1.6 + (texto || '').length / 13.5, 2.2, 11);
 }
-function vozTTS(quem) {
+function vozTTS() {
   if (!window.speechSynthesis) return null;
   const vozes = speechSynthesis.getVoices().filter((v) => v.lang && v.lang.toLowerCase().startsWith('pt'));
   if (!vozes.length) return null;
@@ -1313,15 +1314,17 @@ function vozTTS(quem) {
   return vozes.find((v) => masculina.test(v.name)) || vozes[vozes.length - 1];
 }
 if (window.speechSynthesis) speechSynthesis.getVoices();
-function tocaTTS(texto, quem, timeoutMs) {
+function tocaTTS(texto, intensidade, timeoutMs) {
   return new Promise((resolve) => {
     if (!window.speechSynthesis) { setTimeout(resolve, timeoutMs); return; }
     const u = new SpeechSynthesisUtterance(String(texto).replace(/k{3,}/gi, 'ha ha ha').replace(/[*_#]/g, ''));
     u.lang = 'pt-BR';
-    u.volume = PARAM.volume;
-    if (quem === 'menino') { u.pitch = 1.35; u.rate = 1.05; } // voz jovem
-    else { u.pitch = .9; u.rate = 1.08; }
-    const v = vozTTS(quem); if (v) u.voice = v;
+    // voz de reserva acompanha a intensidade: cena grande = mais
+    // rápida, aguda e alta; cena pequena = tranquila
+    const vi = { 1: { pitch: .95, rate: 1.05, vol: .92 }, 2: { pitch: 1.08, rate: 1.16, vol: 1 }, 3: { pitch: 1.22, rate: 1.3, vol: 1 } }[intensidade] || { pitch: .95, rate: 1.05, vol: .92 };
+    u.volume = Math.min(1, PARAM.volume * vi.vol + .08);
+    u.pitch = vi.pitch; u.rate = vi.rate;
+    const v = vozTTS(); if (v) u.voice = v;
     let feito = false;
     const fim = () => { if (!feito) { feito = true; resolve(); } };
     u.onend = fim; u.onerror = fim;
@@ -1329,7 +1332,7 @@ function tocaTTS(texto, quem, timeoutMs) {
     try { speechSynthesis.speak(u); } catch { fim(); }
   });
 }
-function tocaAudioServidor(url, timeoutMs) {
+function tocaAudioServidor(url, timeoutMs, intensidade = 1) {
   return new Promise((resolve) => {
     let feito = false;
     const fim = (ok) => { if (!feito) { feito = true; cleanup(); resolve(ok); } };
@@ -1340,7 +1343,7 @@ function tocaAudioServidor(url, timeoutMs) {
     const timer = setTimeout(() => { try { audioEl.pause(); } catch { /* ok */ } fim('timeout'); }, timeoutMs);
     audioEl.onended = () => fim('ok');
     audioEl.onerror = () => fim('erro');
-    audioEl.volume = PARAM.volume;
+    audioEl.volume = Math.min(1, PARAM.volume * ({ 1: .92, 2: 1.05, 3: 1.18 }[intensidade] || 1));
     audioEl.src = url;
     audioEl.play().catch(() => fim('erro'));
   });
@@ -1356,51 +1359,33 @@ async function processaFalas() {
   falandoAgora = false;
 }
 async function tocaFala(f) {
-  const quem = f.quem === 'streamer' ? 'streamer' : 'menino';
+  // o Ortiz não fala: qualquer fala que não seja do streamer é ignorada
+  if (f.quem !== 'streamer') return;
   const texto = String(f.texto || '');
-  const durEst = estimaDuracao(texto);
-  if (quem === 'menino') {
-    meninoFalando = true; menino.falando = true;
-    const arroba = (f.arroba || f.nome || '').replace(/^@/, '');
-    if (arroba || f.foto) {
-      $('balao-quem').style.display = 'flex';
-      preencheFoto($('balao-foto'), f.foto, arroba || f.nome);
-      $('balao-nome').textContent = '@' + (arroba || f.nome);
-      preenchePresente($('balao-presente'), f.presenteImg, f.qtd ? '🍔' : '');
-      $('balao-qtd').textContent = f.qtd > 1 ? `x${f.qtd}` : '';
-    } else $('balao-quem').style.display = 'none';
-    // comentário do chat nunca aparece em texto na tela (streamer real)
-    $('balao-txt').textContent = texto;
-    $('balao').classList.add('mostra');
-  } else {
-    streamerFalando = true;
-    // streamer real: responde ao chat só por voz — nenhum texto na tela,
-    // nem o comentário da pessoa nem o que ele diz. Só o microfone acende.
-    $('facecam').classList.add('falando');
-    $('facecam').classList.toggle('rindo', !!f.rindo);
-    if (f.rindo) { // ri de olhos fechados por um instante
-      const fc = $('facecam');
-      fc.classList.add('olhos-fechados');
-      setTimeout(() => fc.classList.remove('olhos-fechados'), 550);
-    }
-    if (f.rindo) {
-      somRisada();
-      // o menino ri junto da zoeira do streamer
-      if (!cenaRodando) tocaAnim('rindo', { segundos: 2.6, timeScale: 1.4 });
-    }
+  const intensidade = [1, 2, 3].includes(f.intensidade) ? f.intensidade : 1;
+  const durEst = estimaDuracao(texto) / ({ 1: 1, 2: 1.1, 3: 1.22 }[intensidade] || 1);
+  streamerFalando = true;
+  // streamer real: responde ao chat só por voz — nenhum texto na tela,
+  // nem o comentário da pessoa nem o que ele diz. Só o microfone acende.
+  $('facecam').classList.add('falando');
+  $('facecam').classList.toggle('rindo', !!f.rindo);
+  if (f.rindo) { // ri de olhos fechados por um instante
+    const fc = $('facecam');
+    fc.classList.add('olhos-fechados');
+    setTimeout(() => fc.classList.remove('olhos-fechados'), 550);
+    somRisada();
+    // o Ortiz ri junto da zoeira do streamer (sem falar nada)
+    if (!cenaRodando) tocaAnim('rindo', { segundos: 2.6, timeScale: 1.4 });
   }
   const inicio = performance.now();
   if (somPermitido()) {
-    const resultado = f.audio ? await tocaAudioServidor(f.audio, (durEst + 6) * 1000) : 'erro';
-    if (resultado === 'erro') await tocaTTS(texto, quem, (durEst * 1.7 + 2.5) * 1000);
+    const resultado = f.audio ? await tocaAudioServidor(f.audio, (durEst + 6) * 1000, intensidade) : 'erro';
+    if (resultado === 'erro') await tocaTTS(texto, intensidade, (durEst * 1.7 + 2.5) * 1000);
   }
   const decorrido = (performance.now() - inicio) / 1000;
   await espera(Math.max(650, (durEst + .9 - decorrido) * 1000));
-  if (quem === 'menino') { $('balao').classList.remove('mostra'); meninoFalando = false; menino.falando = false; }
-  else {
-    $('facecam').classList.remove('falando', 'rindo');
-    streamerFalando = false;
-  }
+  $('facecam').classList.remove('falando', 'rindo');
+  streamerFalando = false;
   await espera(180);
 }
 
@@ -2036,7 +2021,7 @@ function animBase() {
   }
 }
 // Overlay procedural sobre o GLB, aplicado após o mixer (ossos Mixamo).
-// Só respiração, comer, abraço, fala e queda de reserva: pulo, corrida
+// Só respiração, comer, abraço e queda de reserva: pulo, corrida
 // e cenas vêm dos clipes de verdade.
 const _euler = new THREE.Euler();
 const _quat = new THREE.Quaternion();
@@ -2067,12 +2052,6 @@ function overlayProcedural(t) {
     giraOsso('mixamorigLeftForeArm', .55, 0, 0);
     giraOsso('mixamorigRightForeArm', .55, 0, 0);
     giraOsso('mixamorigHead', .12, Math.sin(t * 3) * .12, Math.sin(t * 3) * .08);
-  } else if (menino.falando && !cenaRodando) {
-    giraOsso('mixamorigHead', Math.sin(t * 4.4) * .07, Math.sin(t * 2.6) * .14, Math.sin(t * 3.1) * .05);
-    giraOsso('mixamorigLeftArm', .38 + Math.sin(t * 4.6) * .26, 0, -.10);
-    giraOsso('mixamorigRightArm', .38 + Math.cos(t * 4.1) * .26, 0, .10);
-    giraOsso('mixamorigLeftForeArm', .55 + Math.sin(t * 4.6) * .2, 0, 0);
-    giraOsso('mixamorigRightForeArm', .55 + Math.cos(t * 4.1) * .2, 0, 0);
   }
   if (menino.caindo > 0) {
     giraOsso('mixamorigLeftArm', Math.sin(t * 16) * .5, 0, 2.3 + Math.sin(t * 13) * .45);
@@ -2131,10 +2110,6 @@ function animaPecinhas(t, dt) {
     p.bracoD.rotation.z = -2.75 - Math.sin(t * 9) * .3;
     p.pernaE.rotation.x = .45; p.pernaD.rotation.x = -.3;
     p.tronco.rotation.x = .1;
-  } else if (menino.falando) {
-    p.bracoE.rotation.x = -.55 + Math.sin(t * 4.6) * .38;
-    p.bracoD.rotation.x = -.55 + Math.cos(t * 4.1) * .38;
-    p.cabecaG.rotation.z = Math.sin(t * 2.8) * .09;
   } else {
     p.bracoE.rotation.x = Math.sin(t * 1.9) * .1;
     p.bracoD.rotation.x = -Math.sin(t * 1.9) * .1;
