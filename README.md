@@ -64,11 +64,13 @@ próxima cena), o cardápio some durante a cena, e depois da animação o
 **streamer sempre agradece/reage nomeando quem mandou**, com energia e
 voz (velocidade/tom/volume no Fish/Eleven/Edge e no cliente)
 proporcionais ao tamanho da cena: pequena = tranquilo, média = animado,
-grande/meta = bem agitado. **Comentário do chat o streamer responde
-direto na maioria das vezes (~80%)**, nomeando a pessoa com cordialidade
-e gírias leves variadas, mas pula um ou outro de vez em quando como
-streamer de verdade; quem mandou presente há pouco tem prioridade e
-nunca é pulado. Ele incentiva o chat a engordar o Ortiz de forma
+grande/meta = bem agitado. Como a live ainda é pequena, **o streamer
+cumprimenta pelo nome todo mundo que entra** (uma vez por pessoa na
+mesma live; entradas seguidas se agrupam num cumprimento só nomeando
+todos, e o cumprimento espera cena/comentário terminarem) e **responde
+a todos os comentários** que passam nos filtros anti-spam, nomeando a
+pessoa com cordialidade e gírias leves variadas; quem mandou presente
+há pouco tem prioridade na fila de comentários. Ele incentiva o chat a engordar o Ortiz de forma
 genérica, nunca pede presente nem fala nome de presente, e não repete
 frases (memória das últimas 12 falas no prompt; frases prontas em
 baralho por cena/intensidade). Cooldown de só 3 s entre falas dele; se

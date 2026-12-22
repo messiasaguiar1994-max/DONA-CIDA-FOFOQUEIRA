@@ -169,7 +169,8 @@ app.get('/saude', (_q, res) => res.json({
     voz: vozPrincipal('streamer'),
     vozNatural: true,
     respondeChat: true,
-    respondeChatPct: 80,
+    respondeChatPct: 100,
+    cumprimentaEntradas: true,
     chatCooldownSeg: 3,
   },
   ortizFala: false,
@@ -547,11 +548,30 @@ const PRONTAS_STREAMER = {
     'Valeu, {quem}! Tamo junto nessa, rapaziada.',
     '{quem}, de boa demais. Olha ele pulando todo feliz atrás de lanche.',
   ],
+  // boas-vindas a quem acabou de entrar (live pequena: cumprimenta todo
+  // mundo pelo nome, variando sempre — baralho só repete depois de usar todas)
   chegada: [
-    'Salve, {quem}! Chegou na hora boa, o Ortiz tá virando uma bola.',
-    'Aí sim, {quem}! Bem-vindo à família, de boa por aqui.',
-    'Boa, {quem}! Cola aí que a missão é engordar esse cara.',
-    'Tamo junto, {quem}! Senta aí e olha a plataforma rangendo kkkk',
+    'Salve, {quem}! Chegou na hora boa, o Ortiz tá virando uma bola. Fica aí com a gente!',
+    'Aí sim, {quem}! Bem-vindo à família, de boa por aqui. Tá assistindo de onde?',
+    'Boa, {quem}! Cola aí que a missão é engordar esse cara até ele virar bola.',
+    'Tamo junto, {quem}! Senta aí e olha a plataforma rangendo com ele kkkk',
+    'Fala, {quem}! Que bom que você colou. Já viu o tamanho que o Ortiz tá ficando?',
+    'Show, {quem}! Chegou bem na hora do lanche, família. Fica de boa aí!',
+    'Salve salve, {quem}! Aqui a gente conversa e torce pra esse cara ficar redondo.',
+    'Boa demais, {quem}! Seja bem-vindo. Me conta aí no chat de onde você tá falando!',
+    '{quem}, aí sim! Chegou pra ver o Ortiz pulando atrás de hambúrguer hahaha',
+    'De boa, {quem}? Bem-vindo à live! Olha a barriga dele balançando no pulo.',
+    'Valeu por colar, {quem}! Tamo junto nessa missão de deixar o Ortiz uma bola.',
+    'E aí, {quem}! Chegou na melhor parte. Fica aí que já já a plataforma range de novo kkkk',
+  ],
+  // quando várias pessoas entram juntas, um cumprimento só nomeia todo mundo
+  chegadaGrupo: [
+    'Salve, {quem}! Chegaram na hora boa, família. Fiquem aí que o Ortiz tá virando uma bola!',
+    'Aí sim, {quem}! Bem-vindos à live, de boa por aqui. Contem aí de onde vocês tão assistindo!',
+    'Boa, {quem}! Colaram juntos pra ver esse cara engordar, tamo junto!',
+    'Show, {quem}! Família aumentando e a barriga do Ortiz também hahaha',
+    'Fala, {quem}! Que bom que vocês chegaram. Bora torcer pra plataforma aguentar ele kkkk',
+    'Tamo junto, {quem}! Sentem aí, de boa, que a missão é deixar esse cara redondo.',
   ],
   social: [
     'Aí sim, {quem}! Valeu pelo carinho com a live, tamo junto.',
@@ -603,14 +623,18 @@ function chaveCenaStreamer(cena) {
   if (/lanche/.test(c)) return 'lanche';
   return '';
 }
+const juntaNomes = (nomes) => nomes.length <= 1 ? (nomes[0] || '')
+  : nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1];
 function fraseProntaStreamer(ctx) {
   const cena = chaveCenaStreamer(ctx.cena);
   const intensidade = ctx.intensidade || intensidadeDaCena(ctx.kg, ctx.tipo);
-  let lista = cena ? PRONTAS_STREAMER[cena]?.[intensidade] : PRONTAS_STREAMER[ctx.tipo];
+  const grupo = ctx.tipo === 'chegada' && (ctx.nomes || []).length > 1;
+  let lista = cena ? PRONTAS_STREAMER[cena]?.[intensidade]
+    : grupo ? PRONTAS_STREAMER.chegadaGrupo : PRONTAS_STREAMER[ctx.tipo];
   if (!lista) lista = PRONTAS_STREAMER.geral;
-  const chave = 'streamer:' + (cena ? cena + ':' + intensidade : ctx.tipo || 'geral');
-  return daPilha(chave, lista)
-    .replaceAll('{quem}', limpaNome(ctx.nome, ctx.quem) || 'você');
+  const chave = 'streamer:' + (cena ? cena + ':' + intensidade : grupo ? 'chegadaGrupo' : ctx.tipo || 'geral');
+  const quem = grupo ? juntaNomes(ctx.nomes) : limpaNome(ctx.nome, ctx.quem) || 'você';
+  return daPilha(chave, lista).replaceAll('{quem}', quem);
 }
 const pesoTexto = (peso) => {
   if (!peso) return contextoPeso();
@@ -638,6 +662,25 @@ async function reagirStreamer(ctx) {
       `Salve, {quem}! Quem quiser falar comigo cola na live que eu respondo, show?`,
     ]).replaceAll('{quem}', nome);
     return { texto, fonte: 'pronta', rindo: /kkk|haha/i.test(texto), intensidade: 1 };
+  }
+  if (ctx.tipo === 'chegada') {
+    // boas-vindas a quem acabou de entrar: sempre pelo nome (todos os
+    // nomes, se entraram juntos), curto, variado e puxando conversa
+    const nomes = (ctx.nomes && ctx.nomes.length ? ctx.nomes : [nome]).filter(Boolean);
+    const maxPalavras = 20 + nomes.length * 3;
+    const pedidoChegada = [
+      pesoTexto(ctx.peso),
+      nomes.length > 1
+        ? `Acabaram de entrar na live, juntos: ${juntaNomes(nomes)}. Cumprimente TODOS pelo nome, numa fala só.`
+        : `Acabou de entrar na live: ${nomes[0]}. Cumprimente pelo nome.`,
+      `Boas-vindas curtas e calorosas de streamer jovem e gentil, com no máximo uma gíria leve, convidando a ficar e a conversar no chat (pode perguntar de onde a pessoa tá assistindo ou comentar o Ortiz engordando). Até ${maxPalavras} palavras. NUNCA peça presente, curtida ou seguidor, NUNCA fale nome de presente. NUNCA repita estas falas recentes, nem o começo, nem a estrutura delas — varie abertura e gíria: ${sessao.recentes.join(' | ') || 'nenhuma'}`,
+    ].join('\n');
+    let textoChegada = limpaFala(await chamaIA(PERSONA_STREAMER, pedidoChegada, 70), maxPalavras);
+    const fonteChegada = textoChegada ? IA_NOME : 'pronta';
+    // todo mundo que entrou tem que se ouvir no cumprimento
+    const faltouNome = (t) => nomes.some((n) => !new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(t || ''));
+    if (!textoChegada || faltouNome(textoChegada)) textoChegada = fraseProntaStreamer({ ...ctx, nomes });
+    return { texto: textoChegada, fonte: fonteChegada, rindo: /kkk|haha|rsrs/i.test(textoChegada), intensidade: 1 };
   }
   const pedido = ctx.tipo === 'chat' ? [
     pesoTexto(ctx.peso),
@@ -805,15 +848,31 @@ const sessao = {
   ultimaFala: Date.now(), ultimoTocou: 0, ultimoComentario: 0, ultimaChegada: 0,
   ultimoStreamer: 0, ultimaBoasVindasSocial: 0,
   recentes: [], vistos: new Map(), respondidos: new Map(), presenteRecente: new Map(),
-  baralhoChat: [], pulados: new Set(),
+  cumprimentados: new Set(), cumprimentadosUser: '',
   ultimoErro: '',
 };
 const chavePessoa = (i) => String(i.arroba || i.nome || '').toLowerCase();
 function enfileira(item) {
   item.t = Date.now();
-  // chegada/monólogo/boas-vindas: só um esperando de cada tipo
-  if (['chegada', 'monologo', 'social'].includes(item.tipo)
+  // monólogo/boas-vindas sociais: só um esperando de cada tipo
+  if (['monologo', 'social'].includes(item.tipo)
     && sessao.fila.some(i => i.tipo === item.tipo)) return;
+  if (item.tipo === 'chegada') {
+    // live pequena: cumprimenta TODO MUNDO que entra, pelo nome, uma vez
+    // só por pessoa na mesma live. Se várias entradas chegam enquanto ele
+    // ainda tá falando/respondendo, elas se agrupam num cumprimento só
+    // (até 4 nomes) pra não virar spam nem atropelar cena/comentário.
+    const chave = chavePessoa(item);
+    if (!chave || sessao.cumprimentados.has(chave)) return;
+    sessao.cumprimentados.add(chave);
+    if (sessao.cumprimentados.size > 3000) sessao.cumprimentados.clear();
+    const esperando = sessao.fila.find(i => i.tipo === 'chegada' && (i.pessoas || []).length < 4);
+    if (esperando) {
+      esperando.pessoas.push({ nome: item.nome, arroba: item.arroba || '', foto: item.foto || '' });
+      return;
+    }
+    item.pessoas = [{ nome: item.nome, arroba: item.arroba || '', foto: item.foto || '' }];
+  }
   sessao.fila.push(item);
   // comentários esperando: no máximo 12 (os mais novos ficam)
   const coms = sessao.fila.filter(i => i.tipo === 'comentario');
@@ -830,7 +889,8 @@ function limpaFila() {
   const agora = Date.now();
   sessao.fila = sessao.fila.filter(i => {
     if (i.tipo === 'comentario') return agora - i.t < 5 * 60e3; // comentário expira em 5 min
-    if (['chegada', 'monologo', 'social'].includes(i.tipo)) return agora - i.t < 2 * 60e3;
+    if (i.tipo === 'chegada') return agora - i.t < 5 * 60e3; // cumprimento espera a vez dele
+    if (['monologo', 'social'].includes(i.tipo)) return agora - i.t < 2 * 60e3;
     return true; // cena e meta nunca expiram: quem mandou é atendido
   });
 }
@@ -853,7 +913,9 @@ function pegaProximo() {
   } else if (prioritarios.length) {
     escolhido = prioritarios[0];
   } else {
-    escolhido = sessao.fila.find(i => i.tipo === 'social') || sessao.fila[0];
+    // cumprimento de entrada vem depois de cena e comentário, antes do resto
+    escolhido = sessao.fila.find(i => i.tipo === 'chegada')
+      || sessao.fila.find(i => i.tipo === 'social') || sessao.fila[0];
   }
   sessao.fila = sessao.fila.filter(i => i !== escolhido);
   return escolhido;
@@ -889,7 +951,7 @@ async function falaEespera({ texto, nome = '', arroba = '', foto = '', presenteI
 }
 // fala do streamer fora do chat. Cena e meta ele SEMPRE agradece/reage,
 // com energia e voz proporcionais ao tamanho; chegada/social/monólogo
-// são ocasionais (chance + cooldown) pra não virar falatório.
+// social/monólogo são ocasionais (chance + cooldown); chegada é sempre.
 async function streamerFala(ctx, chance = 1, forcar = false) {
   if (!forcar && (Math.random() > chance || Date.now() - sessao.ultimoStreamer < 8000)) return null;
   sessao.ultimoStreamer = Date.now();
@@ -903,27 +965,11 @@ async function streamerFala(ctx, chance = 1, forcar = false) {
   anotaFalaRecente(txt);
   return txt;
 }
-// resposta DIRETA ao chat: o streamer responde a maioria nomeando a
-// pessoa, mas pula um ou outro de vez em quando, como streamer de
-// verdade (baralho de 10: 8 respostas e 2 pulos em ordem sorteada).
-// Quem mandou presente há pouco, quem foi pulado da última vez e
-// comentário delicado/de fé sempre são respondidos.
-// Cooldown de só 3 s entre o começo de duas falas dele, apenas para não
-// atropelar cena — como a fila é sequencial, se houver cena tocando ele
-// responde logo depois dela.
-function decideResponderChat(it) {
-  const chave = chavePessoa(it);
-  if (RE_CUIDADO.test(it.texto) || RE_FE.test(it.texto) || RE_SALVE.test(it.texto)) return true;
-  if (Date.now() - (sessao.presenteRecente.get(chave) || 0) < 3 * 60e3) return true; // mandou presente: prioridade
-  if (sessao.pulados.has(chave)) { sessao.pulados.delete(chave); return true; } // pulado uma vez, não duas
-  if (!sessao.baralhoChat.length) {
-    sessao.baralhoChat = [true, true, true, true, true, true, true, true, false, false]
-      .sort(() => Math.random() - .5);
-  }
-  const responde = sessao.baralhoChat.pop();
-  if (!responde) sessao.pulados.add(chave);
-  return responde;
-}
+// resposta DIRETA ao chat: live ainda pequena, o streamer responde a
+// TODOS os comentários que passam nos filtros anti-spam, nomeando a
+// pessoa. Cooldown de só 3 s entre o começo de duas falas dele, apenas
+// para não atropelar cena — como a fila é sequencial, se houver cena
+// tocando ele responde logo depois dela.
 async function streamerRespondeChat(it) {
   const esperaMs = sessao.ultimoStreamer + 3000 - Date.now();
   if (esperaMs > 0) await new Promise((r) => setTimeout(r, esperaMs));
@@ -978,18 +1024,20 @@ async function processaItem(it) {
   }
   if (it.tipo === 'comentario') {
     sessao.cenasSeguidas = 0;
-    // responde a maioria, pula um ou outro de vez em quando (natural);
-    // quem mandou presente tem prioridade e nunca é pulado
-    if (!decideResponderChat(it)) {
-      console.log('Chat pulado (natural):', it.nome, '→', String(it.texto).slice(0, 60));
-      return;
-    }
+    // responde a todos (os filtros anti-spam já barraram o que não presta)
     const txt = await streamerRespondeChat(it);
     anotaResposta(it, txt);
     return;
   }
   if (it.tipo === 'chegada') {
-    await streamerFala({ tipo: 'chegada', quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto }, .8);
+    // sempre cumprimenta (forçado), nomeando todo mundo que entrou junto
+    const pessoas = it.pessoas && it.pessoas.length ? it.pessoas : [{ nome: it.nome, arroba: it.arroba, foto: it.foto }];
+    const nomes = pessoas.map((p) => limpaNome(p.nome, p.arroba));
+    const txt = await streamerFala({
+      tipo: 'chegada', quem: pessoas[0].arroba, nome: pessoas[0].nome,
+      arroba: pessoas[0].arroba, foto: pessoas[0].foto, nomes,
+    }, 1, true);
+    if (txt) console.log('Boas-vindas:', nomes.join(', '));
     return;
   }
   if (it.tipo === 'social') {
@@ -1149,6 +1197,10 @@ async function conectar(usuario) {
   clearTimeout(retryTimer); retryTimer = null;
   const gen = ++conexGen;
   try { live?.disconnect(); } catch { /* conexão anterior já morta */ }
+  if (sessao.cumprimentadosUser !== usuario) {
+    sessao.cumprimentados.clear(); // outra live: cumprimenta todo mundo de novo
+    sessao.cumprimentadosUser = usuario;
+  }
   liveUser = usuario; conectandoUser = usuario; conectadoLive = false;
   const opts = { processInitialData: false, fetchRoomInfoOnConnect: !semInfoSala };
   if (EULER_API_KEY) opts.signApiKey = EULER_API_KEY;
@@ -1196,11 +1248,12 @@ async function conectar(usuario) {
   });
   live.on(WebcastEvent.MEMBER, (d) => {
     if (live !== esta || eventoVelho(d)) return;
-    // chegada só de vez em quando (90 s) e só com a fila vazia
-    if (Date.now() - sessao.ultimaChegada < 90000 || sessao.fila.length || sessao.ocupado) return;
+    // live ainda pequena: cumprimenta pelo nome TODO MUNDO que entra,
+    // uma vez por pessoa na mesma live (a fila agrupa entradas seguidas
+    // e o cumprimento espera cena/comentário terminarem)
     const nome = nomeDe(d);
     if (!nome) return;
-    sessao.ultimaChegada = Date.now();
+    console.log('Entrou na live:', nome);
     enfileira({ tipo: 'chegada', nome, arroba: arrobaDe(d), foto: fotoDe(d.user), texto: '' });
   });
   if (WebcastEvent.LIKE) live.on(WebcastEvent.LIKE, (d) => { if (live === esta && !eventoVelho(d)) registraLike(d); });
@@ -1215,6 +1268,7 @@ async function conectar(usuario) {
   live.on(WebcastEvent.STREAM_END, () => {
     if (live !== esta) return;
     console.log('A live terminou');
+    sessao.cumprimentados.clear(); // próxima live cumprimenta todo mundo de novo
     reconectar('a live terminou', 20000);
   });
   live.on(ControlEvent.DISCONNECTED, () => {
@@ -1344,8 +1398,17 @@ io.on('connection', (s) => {
   s.on('testeComentario', (p) => {
     if (!podeTestar()) return;
     const texto = String((typeof p === 'string' ? p : p?.texto) || COMENTARIOS_TESTE[testeK++ % COMENTARIOS_TESTE.length]).slice(0, 150);
+    const nome = String(p?.nome || 'Amigo Teste').slice(0, 40);
+    const arroba = String(p?.arroba || 'teste').replace(/^@/, '').slice(0, 40);
     sessao.ultimoComentario = Date.now();
-    enfileira({ tipo: 'comentario', nome: 'Amigo Teste', arroba: 'teste', foto: fotoTeste('Amigo Teste'), texto });
+    enfileira({ tipo: 'comentario', nome, arroba, foto: fotoTeste(nome), texto });
+  });
+  // simula alguém entrando na live (cumprimento pelo nome)
+  s.on('testeEntrada', (p) => {
+    if (!podeTestar()) return;
+    const nome = String((typeof p === 'string' ? p : p?.nome) || 'Visitante Teste').slice(0, 40);
+    const arroba = String(p?.arroba || nome).replace(/^@/, '').replace(/\s+/g, '').toLowerCase().slice(0, 40);
+    enfileira({ tipo: 'chegada', nome, arroba, foto: fotoTeste(nome), texto: '' });
   });
   const testePeso = (p) => {
     if (!podeTestar()) return;
