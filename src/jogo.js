@@ -49,6 +49,7 @@ const PARAM = {
   // a pose/peso sem conectar no servidor; sem esses parâmetros, nada muda
   kg: (() => { const v = parseFloat(qs.get('kg') ?? ''); return Number.isFinite(v) ? Math.max(PESO_INICIAL, Math.min(PESO_META, v)) : null; })(),
   foto: qs.get('foto') || '',
+  item: qs.get('item') || '', // ?foto=comendo&item=burger|batata|refri (print)
   volume: (() => { const v = parseFloat(qs.get('volume') ?? '0.9'); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : .9; })(),
 };
 // ordem do cardápio/teclas 1-6: Rosa, Finger Heart, Tiny Dino, Slow Motion,
@@ -602,7 +603,7 @@ const menino = {
   estado: 'parado', tEstado: 0, espera: .6,
   de: new THREE.Vector3(), para: new THREE.Vector3(), durPulo: 1, alturaPulo: 1.6,
   platAtual: plataformas[0], platAlvo: null,
-  comendo: 0, dancando: 0, caindo: 0,
+  comendo: 0, comendoTipo: 'burger', dancando: 0, caindo: 0,
   kgServidor: PESO_INICIAL, kgVisual: PESO_INICIAL, faseVisual: 0,
   ultimaCena: performance.now(), entediadoAte: 0, felizAte: 0,
 };
@@ -660,9 +661,47 @@ corpoG.add(pecinhas);
 // Sem acessórios de pecinha sobre o GLB: camiseta/barriga/shorts em
 // esferas por cima deformavam o tronco (o "blob verde" do print).
 // Quem engorda é o próprio corpo, no shader — ver injetaEngordar.
-// Único prop grudado nele: o hambúrguer na mão enquanto ele come.
-const lancheMao = hamburguer(.5);
+// Único prop grudado nele: o lanche NA MÃO enquanto ele come — e é o
+// item de verdade que ele coletou (antes era sempre um hambúrguer, e
+// ainda de cabeça para baixo, mesmo pegando batata ou refri/leite).
+// Cada variante é o mesmo modelo de pecinha dos coletáveis das ilhas,
+// em escala de mão, centrado na origem para girar em pé junto ao rosto.
+const lanchesMao = {
+  burger: hamburguer(.5), batata: batataFrita(.55), refri: refrigerante(.5),
+};
+lanchesMao.burger.position.y = -.19;
+lanchesMao.batata.position.y = -.24;
+lanchesMao.refri.position.y = -.26;
+const lancheMao = new THREE.Group();
+for (const item of Object.values(lanchesMao)) { item.visible = false; lancheMao.add(item); }
 lancheMao.visible = false;
+// mostra na mão o item certo (burger|batata|refri; apelidos aceitos)
+function mostraLancheMao(tipo) {
+  const chave = tipo === 'hamburguer' ? 'burger'
+    : tipo === 'leite' || tipo === 'copo' ? 'refri'
+    : lanchesMao[tipo] ? tipo : 'burger';
+  menino.comendoTipo = chave;
+  for (const [nome, item] of Object.entries(lanchesMao)) item.visible = nome === chave;
+}
+// ele começa a comer um item: tipo certo na mão pelo tempo dado
+function comeItem(tipo, segundos) {
+  mostraLancheMao(tipo);
+  menino.comendo = Math.max(menino.comendo, segundos);
+}
+// orientação do item na mão: EM PÉ no mundo, sempre. O osso da mão
+// gira com a animação/overlay e a rotação fixa antiga (2.55 rad)
+// deixava o lanche de cabeça para baixo; aqui a rotação local é
+// recalculada a cada frame para compensar o osso, com uma leve
+// inclinação de mastigada — nunca atravessa a máscara de ponta-cabeça.
+const _qPai = new THREE.Quaternion(), _qAlvo = new THREE.Quaternion();
+function orientaLancheMao(t) {
+  if (!lancheMao.visible || !lancheMao.parent) return;
+  lancheMao.parent.updateWorldMatrix(true, false);
+  lancheMao.parent.getWorldQuaternion(_qPai);
+  const mastiga = Math.sin(t * 15);
+  _qAlvo.setFromEuler(_euler.set(-.12 + mastiga * .05, menino.dirY, mastiga * .04));
+  lancheMao.quaternion.copy(_qPai.invert().multiply(_qAlvo));
+}
 
 // --- GLB do Ortiz + animações
 const carregadorGLB = new GLTFLoader();
@@ -884,7 +923,7 @@ async function carregaMeninoGLB() {
     glb.pelvisRestPos = glb.ossos.mixamorigHips ? glb.ossos.mixamorigHips.position.clone() : null;
     if (glb.ossos.mixamorigRightHand) {
       lancheMao.position.set(0, .10, .02);
-      lancheMao.rotation.set(2.55, 0, .35);
+      // sem rotação fixa: orientaLancheMao mantém o item em pé
       glb.ossos.mixamorigRightHand.add(lancheMao);
     }
     glb.root = modelo;
@@ -1632,7 +1671,7 @@ function comeComidaPlat(plat) {
   const kg = plat.comidaKg;
   if (comida) comida.visible = false;
   plat.comida = null;
-  menino.comendo = 1;
+  comeItem(tipoComida, 1);
   menino.felizAte = performance.now() + 3500;
   // ASMR da coleta: hambúrguer/batata têm som próprio; refri alterna
   somASMR(tipoComida);
@@ -1786,7 +1825,7 @@ const CENAS_IMPL = {
         tocaAnim('correndo', { segundos: .9, timeScale: 1.25 });
       });
       arcoCena(c, c.de, c.para, 1.2, .85, 1.2);
-      umaVez(c, 'come1', c.t > 2.1, () => { menino.comendo = 2.6; somASMR('hamburguer'); somMastigada(3); particulasBoca(28); });
+      umaVez(c, 'come1', c.t > 2.1, () => { comeItem('burger', 2.6); somASMR('hamburguer'); somMastigada(3); particulasBoca(28); });
       umaVez(c, 'come2', c.t > 3.4, () => { somASMR('hamburguer'); somMastigada(3); particulasBoca(28); });
       if (c.t > 2.1 && c.t < 4.7) {
         const s = 2.7 * (1 - (c.t - 2.1) / 2.6 * .96);
@@ -1832,13 +1871,13 @@ const CENAS_IMPL = {
         }
       }
       // toques ASMR ritmados acompanhando a comilança na chuva
-      umaVez(c, 'asmr1', c.t > .45, () => somASMR('batata'));
+      umaVez(c, 'asmr1', c.t > .45, () => { comeItem('batata', .8); somASMR('batata'); });
       umaVez(c, 'asmr2', c.t > 1.75, () => somASMR('batata'));
       umaVez(c, 'chuva2', c.t > 2.6, () => somChuvaBatata());
-      umaVez(c, 'asmr3', c.t > 3.05, () => somASMR('batata'));
+      umaVez(c, 'asmr3', c.t > 3.05, () => { comeItem('batata', .8); somASMR('batata'); });
       umaVez(c, 'asmr4', c.t > 4.35, () => somASMR('batata'));
       umaVez(c, 'fim', c.t > 5.6, () => {
-        textoKgCena(c); somPlim(); menino.comendo = 1.2; somASMR('batata'); somMastigada(2);
+        textoKgCena(c); somPlim(); comeItem('batata', 1.2); somASMR('batata'); somMastigada(2);
         menino.felizAte = performance.now() + 4000;
         menino.pos.x = c.centroX; menino.pos.y = c.baseY; menino.dirY = .55;
       });
@@ -1885,7 +1924,7 @@ const CENAS_IMPL = {
           b.position.y += Math.sin(c.t * 4 + i) * .003;
           if (b.visible && menino.pos.distanceTo(b.position) < 1.15) {
             b.visible = false;
-            particulasBoca(16); somASMR('hamburguer', { intervaloMin: .45 }); somMastigada(1); somPlim();
+            particulasBoca(16); comeItem('burger', .55); somASMR('hamburguer', { intervaloMin: .45 }); somMastigada(1); somPlim();
           }
         });
       }
@@ -1958,10 +1997,11 @@ const CENAS_IMPL = {
     },
     update(c) {
       arcoCena(c, c.de, c.para, .5, .9, 1.15);
-      umaVez(c, 'chega', c.t > 1.4, () => { menino.comendo = 4.2; somASMR('hamburguer'); somMastigada(3); });
+      umaVez(c, 'chega', c.t > 1.4, () => { comeItem('burger', 4.2); somASMR('hamburguer'); somMastigada(3); });
       c.mesa.userData.itens.forEach((item, i) => {
         const t0 = 1.5 + i * .85;
         if (c.t > t0 && item.visible) {
+          comeItem(['burger', 'batata', 'refri'][i % 3], .9);
           const s = Math.max(.05, 1.05 * (1 - (c.t - t0) / .8));
           item.scale.setScalar(s);
           if (c.t > t0 + .8) {
@@ -2024,7 +2064,7 @@ const CENAS_IMPL = {
         explosaoParticulas(new THREE.Vector3(menino.pos.x + .8, menino.pos.y + 1.8, menino.pos.z + .3),
           { n: 24, cor: 0xff8fab, tam: .14, vel: 1.4, vida: 1 });
       });
-      umaVez(c, 'come1', c.t > 3.5, () => { menino.comendo = 3.4; somASMR('hamburguer', { volume: 1.08 }); somMastigada(3); particulasBoca(34); });
+      umaVez(c, 'come1', c.t > 3.5, () => { comeItem('burger', 3.4); somASMR('hamburguer', { volume: 1.08 }); somMastigada(3); particulasBoca(34); });
       umaVez(c, 'come2', c.t > 5.2, () => { somASMR('hamburguer', { volume: 1.08 }); somMastigada(3); particulasBoca(34); });
       umaVez(c, 'come3', c.t > 6.15, () => somASMR('hamburguer', { volume: .95 }));
       if (c.t > 3.5 && c.t < 6.9) {
@@ -2058,7 +2098,7 @@ const CENAS_IMPL = {
       c.lanche.rotation.y += .04;
       umaVez(c, 'caiu', c.t > 1, () => { somPouso(); somPulo(); tocaAnim('correndo', { segundos: .8, timeScale: 1.25 }); });
       arcoCena(c, c.de, c.para, 1.05, .8, 1.1);
-      umaVez(c, 'come', c.t > 1.9, () => { menino.comendo = 1.8; somASMR('hamburguer'); somMastigada(3); particulasBoca(24); });
+      umaVez(c, 'come', c.t > 1.9, () => { comeItem('burger', 1.8); somASMR('hamburguer'); somMastigada(3); particulasBoca(24); });
       umaVez(c, 'come2', c.t > 2.85, () => somASMR('hamburguer', { volume: .9 }));
       if (c.t > 1.9 && c.t < 3.7) {
         c.lanche.scale.setScalar(Math.max(.07, 1.7 * (1 - (c.t - 1.9) / 1.8 * .96)));
@@ -2285,6 +2325,7 @@ function overlayProcedural(t) {
     giraOsso('mixamorigRightLeg', .6 + Math.cos(t * 10) * .4, 0, 0);
   }
   lancheMao.visible = menino.comendo > 0;
+  orientaLancheMao(t);
 }
 // pecinhas: animação procedural completa (fallback sem GLB)
 function animaPecinhas(t, dt) {
@@ -2465,7 +2506,7 @@ if (PARAM.foto === 'pulo') {
   menino.estado = 'pulando'; menino.durPulo = 1; menino.tEstado = .5;
   menino.pos.set(.9, 1.15, 0);
 } else if (PARAM.foto === 'comendo') {
-  menino.estado = 'comendo'; menino.comendo = 9999;
+  menino.estado = 'comendo'; menino.comendo = 9999; mostraLancheMao(PARAM.item || 'burger');
 }
 redimensiona();
 camera.userData.dist = camera.userData.distAlvo;
@@ -2616,5 +2657,5 @@ function anima() {
 
   renderer.render(scene, camera);
 }
-window.__meninoDebug = { glb, menino, corpoG, pecinhas, camera, sonsASMR, somASMR, somPulo, somSurpresaPam, somGrande, somFundo };
+window.__meninoDebug = { glb, menino, corpoG, pecinhas, camera, lancheMao, lanchesMao, sonsASMR, somASMR, somPulo, somSurpresaPam, somGrande, somFundo };
 anima();
