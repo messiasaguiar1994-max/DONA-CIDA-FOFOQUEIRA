@@ -19,9 +19,11 @@
 // personagem; pecinhas são o fallback se algo falhar. Animações em
 // public/modelos/anim/*.b64; o que faltar cai no procedural. Para trocar
 // um modelo: tools/empacota-modelos.mjs (ver README).
-// Engordar: escala X/Z dos ossos spine_01/02/03, pelvis, thigh, calf,
-// upperarm, lowerarm e Head + escala não-uniforme do corpo + barriga/
-// camiseta/shorts de pecinha e tingimento da roupa por altura do vértice.
+// Engordar: deformação no shader do próprio modelo (barriga para a
+// frente, tronco/quadril/coxas/braços/bochechas alargando no espaço de
+// bind, antes do skinning) + leve abertura de ombros/quadril nos ossos
+// e roupa pintada por altura do vértice. Sem blobs acessórios por cima:
+// a barriga é o corpo dele, com a camiseta esticada sobre ela.
 //
 // Protocolo Socket.IO: cliente emite 'iniciar'/'tocou'/'cenaFim'/'comeu'/
 // 'teste*'; recebe 'status'/'papel'/'estado'/'peso'/'cena'/'fala'/'social'.
@@ -40,6 +42,10 @@ const PARAM = {
   auto: qs.get('auto') === '1',
   teste: qs.get('teste') === '1',
   voz: qs.get('voz') || '',
+  // só para validar visual (prints): ?kg=80&foto=1|pulo|comendo congela
+  // a pose/peso sem conectar no servidor; sem esses parâmetros, nada muda
+  kg: (() => { const v = parseFloat(qs.get('kg') ?? ''); return Number.isFinite(v) ? Math.max(PESO_INICIAL, Math.min(PESO_META, v)) : null; })(),
+  foto: qs.get('foto') || '',
   volume: (() => { const v = parseFloat(qs.get('volume') ?? '0.9'); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : .9; })(),
 };
 // ordem do cardápio/teclas 1-6: Rosa, Finger Heart, Tiny Dino, Slow Motion,
@@ -108,16 +114,17 @@ container.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xa8d4f0, 30, 85);
 const camera = new THREE.PerspectiveCamera(50, .75, .1, 300);
-camera.userData.dist = 11.2;
+camera.userData.dist = 7.1;
+camera.userData.distAlvo = 7.1;
 function redimensiona() {
   const w = container.clientWidth || innerWidth, h = container.clientHeight || innerHeight;
   renderer.setSize(w, h);
   camera.aspect = w / h;
-  // largura visível alvo ~8,8 unid.: menino grande no centro, ilha atual
-  // e a próxima inteiras, céu ao fundo — câmera bem recuada, nada entre
-  // ela e o menino (área do jogo ~0,84 de aspecto em 9:16)
-  camera.userData.dist = Math.min(14, Math.max(9.5,
-    8.8 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)));
+  // largura visível alvo ~6,0 unid.: o menino (2,05 unid.) é o herói,
+  // com ~1/3 da altura da área do jogo; ilha atual e a próxima com o
+  // hambúrguer continuam no quadro (área do jogo ~0,84 de aspecto)
+  camera.userData.distAlvo = Math.min(8.6, Math.max(6.3,
+    6.15 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)));
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', redimensiona);
@@ -155,7 +162,7 @@ const solMesh = new THREE.Group();
 const nuvens = [];
 function nuvem() {
   const g = new THREE.Group();
-  const mat = M(0xffffff, { roughness: 1, flatShading: false });
+  const mat = new THREE.MeshBasicMaterial({ color: 0xf4faff, transparent: true, opacity: .92 });
   const n = 4 + Math.floor(Math.random() * 3);
   for (let i = 0; i < n; i++) {
     const b = new THREE.Mesh(new THREE.SphereGeometry(rnd(.55, 1.05), 14, 10), mat);
@@ -444,7 +451,7 @@ function decoracao() {
   const g = new THREE.Group();
   const tipo = Math.random();
   if (tipo < .34) {
-    g.add(arvorePecinha(rnd(.5, .75)));
+    g.add(arvorePecinha(rnd(.4, .58)));
   } else if (tipo < .58) { // arbusto com flores
     for (let i = 0; i < 3; i++) g.add(bola(rnd(.24, .38), sorteia([0x58b83e, 0x3f9430, 0x7be04a]), rnd(-.3, .3), .24, rnd(-.2, .2)));
     for (let i = 0; i < 5; i++) g.add(bola(.055, sorteia([0xff8fab, 0xffd66b, 0xffffff]), rnd(-.45, .45), rnd(.35, .55), rnd(.15, .4)));
@@ -471,11 +478,11 @@ function decoracao() {
   }
   return g;
 }
-const ESPACO = 4.3;
+const ESPACO = 3.4;
 const plataformas = [];
 function criaPlataforma(x) {
   const g = new THREE.Group();
-  const raio = rnd(1.55, 2.05);
+  const raio = rnd(1.28, 1.58);
   const topo = new THREE.Mesh(new THREE.CylinderGeometry(raio, raio * .88, .42, 22), MAT_GRAMA);
   topo.position.y = -.21; topo.receiveShadow = true; topo.castShadow = true; g.add(topo);
   const borda = new THREE.Mesh(new THREE.TorusGeometry(raio * .97, .09, 8, 26), M(0x7be04a));
@@ -497,9 +504,9 @@ function criaPlataforma(x) {
   g.add(decor);
   // lanches possíveis (um visível por vez)
   const comidas = {
-    burger: hamburguer(1.15), batata: batataFrita(1.1), refri: refrigerante(1.1),
+    burger: hamburguer(1.22), batata: batataFrita(1.12), refri: refrigerante(1.12),
   };
-  for (const c of Object.values(comidas)) { c.visible = false; c.position.set(.55, .55, .3); g.add(c); }
+  for (const c of Object.values(comidas)) { c.visible = false; c.position.set(.35, .52, .32); g.add(c); }
   g.position.set(x, 0, 0);
   scene.add(g);
   const plat = {
@@ -529,7 +536,7 @@ function posicionaPlataforma(plat, x) {
 for (let i = 0; i < 14; i++) {
   const p = criaPlataforma(proxX);
   posicionaPlataforma(p, proxX);
-  if (i === 0) { p.g.position.y = 0; p.baseY = 0; p.g.position.z = 0; sorteiaComida(p, null); p.comida = null; p.decor.visible = false; }
+  if (i === 0) { p.g.position.y = 0; p.baseY = 0; p.g.position.z = 0; sorteiaComida(p, null); p.comida = null; for (const c of Object.values(p.comidas)) c.visible = false; p.decor.visible = false; }
   if (i === 1) sorteiaComida(p, 'burger');
   proxX += ESPACO + rnd(-.3, .5);
 }
@@ -568,8 +575,17 @@ function textoFlutuante(texto, pos, cor = '#16a34a') {
 
 // ---------------------------------------------------------------- o menino
 // Estrutura: meninoG (posição no mundo) > corpoG (escala do peso/agachada)
-// > glbRoot (modelo da biblioteca) ou pecinhas + acessórios (camiseta/
-// barriga/shorts/bochechas que crescem com os kg).
+// > glbRoot (modelo da biblioteca, engordando no shader) ou pecinhas.
+// Paleta da roupa por fase (local: o mapa compartilhado segue mandando
+// nos nomes/limites das fases; aqui só a cor, com contraste contra a
+// grama e o céu — nada de verde chapado cobrindo o tronco).
+const PALETA_ROUPA = [
+  { camiseta: '#ff7a1a', short: '#1d4ed8' }, // magrinho: laranja + azul
+  { camiseta: '#ffb020', short: '#6d28d9' }, // barriguinha
+  { camiseta: '#ef4444', short: '#0369a1' }, // gordinho
+  { camiseta: '#ec4899', short: '#15803d' }, // gordão
+  { camiseta: '#9333ea', short: '#ea580c' }, // bola
+];
 const meninoG = new THREE.Group();
 const corpoG = new THREE.Group();
 meninoG.add(corpoG);
@@ -590,10 +606,10 @@ function meninoPecinhas() {
   const g = new THREE.Group();
   const pele = 0xf2c094;
   const quadril = new THREE.Group(); quadril.position.y = .92; g.add(quadril);
-  const shorts = cil(.3, .34, .4, 0x2563eb, 0, -.08, 0, 16); quadril.add(shorts);
+  const shorts = cil(.3, .34, .4, 0x1d4ed8, 0, -.08, 0, 16); quadril.add(shorts);
   const tronco = new THREE.Group(); tronco.position.y = .18; quadril.add(tronco);
-  const peito = bola(.36, 0x22c55e, 0, .3, 0); peito.scale.set(1, 1.18, .82); tronco.add(peito);
-  const barriga = bola(.3, 0x22c55e, 0, .02, .1); barriga.scale.set(1, .9, .9); tronco.add(barriga);
+  const peito = bola(.36, 0xff7a1a, 0, .3, 0); peito.scale.set(1, 1.18, .82); tronco.add(peito);
+  const barriga = bola(.3, 0xff7a1a, 0, .02, .1); barriga.scale.set(1, .9, .9); tronco.add(barriga);
   const cabecaG = new THREE.Group(); cabecaG.position.y = .78; tronco.add(cabecaG);
   const cabeca = bola(.34, pele, 0, .22, 0); cabeca.scale.set(.94, 1.02, .96); cabecaG.add(cabeca);
   const cabelo = bola(.355, 0x5a3a1e, 0, .3, -.045); cabelo.scale.set(.98, .88, .98); cabecaG.add(cabelo);
@@ -608,7 +624,7 @@ function meninoPecinhas() {
   cabecaG.add(olhoE, olhoD, brilhoE, brilhoD, bochechaE, bochechaD, nariz);
   function braco(lado) {
     const ombro = new THREE.Group(); ombro.position.set(.36 * lado, .52, 0); tronco.add(ombro);
-    const manga = bola(.14, 0x22c55e, .05 * lado, -.02, 0); ombro.add(manga);
+    const manga = bola(.14, 0xff7a1a, .05 * lado, -.02, 0); ombro.add(manga);
     const ante = cil(.085, .075, .52, pele, .07 * lado, -.3, 0, 10); ombro.add(ante);
     const mao = bola(.095, pele, .08 * lado, -.6, 0); ombro.add(mao);
     ombro.rotation.z = .16 * lado;
@@ -634,17 +650,12 @@ function meninoPecinhas() {
 const pecinhas = meninoPecinhas();
 corpoG.add(pecinhas);
 
-// --- acessórios sobre o GLB (camiseta/barriga/shorts/bochechas)
-const acessorios = new THREE.Group();
-const accCamiseta = bola(.295, 0x22c55e, 0, 1.32, .01); accCamiseta.scale.set(1.04, 1.28, .74);
-const accBarriga = bola(.235, 0x22c55e, 0, 1.04, .13); accBarriga.scale.set(1, .92, .92);
-const accShorts = cil(.265, .3, .36, 0x2563eb, 0, .9, 0, 18);
-const accBochechaE = bola(.07, 0xffa8a8, -.145, 1.68, .13);
-const accBochechaD = bola(.07, 0xffa8a8, .145, 1.68, .13);
-accBochechaE.scale.set(1, .75, .55); accBochechaD.scale.set(1, .75, .55);
-acessorios.add(accCamiseta, accBarriga, accShorts, accBochechaE, accBochechaD);
-acessorios.visible = false;
-corpoG.add(acessorios);
+// Sem acessórios de pecinha sobre o GLB: camiseta/barriga/shorts em
+// esferas por cima deformavam o tronco (o "blob verde" do print).
+// Quem engorda é o próprio corpo, no shader — ver injetaEngordar.
+// Único prop grudado nele: o hambúrguer na mão enquanto ele come.
+const lancheMao = hamburguer(.5);
+lancheMao.visible = false;
 
 // --- GLB da biblioteca + cabelo + animações
 const carregadorGLB = new GLTFLoader();
@@ -745,7 +756,14 @@ function carregaGLB64(nome) {
 const glb = {
   root: null, ossos: {}, rest: {}, mixer: null, acoes: {},
   atual: null, overrideAte: 0, overrideNome: null, carregou: false,
-  shaderRoupa: null,
+  // uniforms compartilhados do shader de engordar/roupa (mesmo objeto
+  // em todos os materiais do menino: corpo, rosto, olhos e cabelo)
+  uniforms: {
+    uGordura: { value: 0 },
+    corCamiseta: { value: new THREE.Color(PALETA_ROUPA[0].camiseta) },
+    corShort: { value: new THREE.Color(PALETA_ROUPA[0].short) },
+  },
+  comQuadril: new Set(), // clipes que já trazem sobe-e-desce do quadril
 };
 function normalizaGLB(obj, alturaAlvo) {
   const caixa3 = new THREE.Box3().setFromObject(obj);
@@ -757,34 +775,112 @@ function normalizaGLB(obj, alturaAlvo) {
   obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return obj;
 }
-// tinge a roupa do mesh único por altura do vértice (bind pose):
-// camiseta 0,98–1,52 m, shorts 0,55–0,98 m, tênis < 0,12 m; cabeça/mãos ficam
-function tingeRoupa(material) {
+// Engordar + roupa no shader do próprio modelo (bind pose, 1,81 m):
+// - vértice deslocado ANTES do skinning, então a gordura acompanha os
+//   ossos em qualquer animação: barriga enorme para a frente, tronco/
+//   quadril/coxas/braços alargando, pescoço grosso, bochechas e papada.
+//   Em 130 kg ele vira uma bola com bracinhos e perninhas; a camiseta
+//   é pintada no mesmo mesh, esticada sobre a barriga, sem costura.
+// - roupa por altura do vértice: camiseta com manga curta, faixa e
+//   emblema no peito, shorts, tênis vermelho de sola branca. Pele do
+//   rosto/pescoço/antebraços/mãos/pernas preservada da textura.
+function injetaEngordar(material, comRoupa) {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.corCamiseta = { value: new THREE.Color(FASES_PESO[0].corCamiseta) };
-    shader.uniforms.corShort = { value: new THREE.Color(FASES_PESO[0].corShort) };
+    shader.uniforms.uGordura = glb.uniforms.uGordura;
+    shader.uniforms.corCamiseta = glb.uniforms.corCamiseta;
+    shader.uniforms.corShort = glb.uniforms.corShort;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBindPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBindPos = position;');
-    shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
+        uniform float uGordura;
         varying vec3 vBindPos;
-        uniform vec3 corCamiseta;
-        uniform vec3 corShort;`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        {
-          float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-          float zonaCamiseta = smoothstep(0.94, 1.02, vBindPos.y) * (1.0 - smoothstep(1.48, 1.56, vBindPos.y))
-            * (1.0 - smoothstep(0.52, 0.62, abs(vBindPos.x)));
-          float zonaShort = smoothstep(0.5, 0.58, vBindPos.y) * (1.0 - smoothstep(0.94, 1.02, vBindPos.y));
-          float zonaTenis = 1.0 - smoothstep(0.1, 0.16, vBindPos.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, corShort * (0.45 + lum * 1.15), zonaShort * 0.92);
-          diffuseColor.rgb = mix(diffuseColor.rgb, corCamiseta * (0.45 + lum * 1.15), zonaCamiseta * 0.92);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.25, 0.2) * (0.5 + lum), zonaTenis * 0.85);
-        }`);
-    glb.shaderRoupa = shader;
+        float gaussY(float y, float c, float w) { float d = (y - c) / w; return exp(-d * d); }
+        vec3 engorda(vec3 p) {
+          float g = uGordura;
+          if (g < 0.001) return p;
+          vec3 q = p;
+          float ax = abs(p.x);
+          // tronco: barriga (frente), peito e quadril
+          float belly = gaussY(p.y, 1.03, 0.23);
+          float chest = gaussY(p.y, 1.33, 0.19);
+          float hips = gaussY(p.y, 0.89, 0.15);
+          float torso = smoothstep(0.78, 0.90, p.y) * (1.0 - smoothstep(1.45, 1.55, p.y))
+            * (1.0 - smoothstep(0.30, 0.44, ax));
+          q.x *= 1.0 + g * torso * (1.38 * belly + 0.72 * chest + 0.34 * hips);
+          q.z *= 1.0 + g * torso * (1.00 * belly + 0.52 * chest + 0.40 * hips);
+          q.z += g * 0.38 * belly * torso * smoothstep(-0.03, 0.09, p.z);
+          q.y -= g * 0.045 * belly * torso;
+          // pescoço grosso
+          float neck = gaussY(p.y, 1.52, 0.07) * (1.0 - smoothstep(0.10, 0.20, ax));
+          q.x *= 1.0 + g * 0.72 * neck;
+          q.z *= 1.0 + g * 0.40 * neck;
+          // pernas: coxa e panturrilha grossas, pés afastando
+          float legMask = (1.0 - smoothstep(0.92, 1.02, p.y)) * smoothstep(0.015, 0.07, ax);
+          float legGain = g * legMask * (1.55 * gaussY(p.y, 0.72, 0.25) + 0.95 * gaussY(p.y, 0.36, 0.20));
+          float cx = sign(p.x) * 0.11;
+          float legX = cx + (p.x - cx) * (1.0 + legGain);
+          q.x = sign(p.x) * max(abs(q.x), abs(legX));
+          q.z *= 1.0 + legGain * 0.85;
+          q.x += sign(p.x) * g * 0.085 * legMask * (1.0 - smoothstep(0.55, 0.95, p.y));
+          // braços (bind horizontal em y~1,44): braço e antebraço grossos
+          float armMask = smoothstep(0.22, 0.32, ax) * (1.0 - smoothstep(0.78, 0.92, ax))
+            * gaussY(p.y, 1.44, 0.17);
+          float upper = 1.0 - smoothstep(0.48, 0.62, ax);
+          float armGain = g * armMask * (1.55 * upper + 0.85 * (1.0 - upper));
+          q.y = 1.44 + (q.y - 1.44) * (1.0 + armGain);
+          q.z = -0.04 + (q.z + 0.04) * (1.0 + armGain);
+          // cabeça: bochechas grandes e papada (olhos/cabelo acompanham)
+          float head = smoothstep(1.50, 1.58, p.y);
+          q.x *= 1.0 + g * head * (0.36 + 0.52 * gaussY(p.y, 1.63, 0.075));
+          q.z = 0.01 + (q.z - 0.01) * (1.0 + g * head * 0.22);
+          q.z += g * 0.035 * gaussY(p.y, 1.55, 0.05) * smoothstep(0.02, 0.09, p.z);
+          return q;
+        }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vBindPos = position;
+        transformed = engorda(position);`);
+    if (comRoupa) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vBindPos;
+          uniform vec3 corCamiseta;
+          uniform vec3 corShort;`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          {
+            float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+            float ax = abs(vBindPos.x);
+            float y = vBindPos.y;
+            // camiseta: tronco + manga curta (antebraço e mão são pele)
+            float troncoCam = smoothstep(0.98, 1.04, y) * (1.0 - smoothstep(1.47, 1.53, y))
+              * (1.0 - smoothstep(0.28, 0.38, ax));
+            float manga = smoothstep(0.24, 0.32, ax) * (1.0 - smoothstep(0.46, 0.56, ax))
+              * smoothstep(1.30, 1.38, y) * (1.0 - smoothstep(1.52, 1.58, y));
+            float camiseta = max(troncoCam, manga);
+            // shorts até o meio da coxa (perna abaixo é pele)
+            float shorts = smoothstep(0.60, 0.66, y) * (1.0 - smoothstep(0.97, 1.03, y))
+              * (1.0 - smoothstep(0.30, 0.40, ax));
+            diffuseColor.rgb = mix(diffuseColor.rgb, corShort * (0.42 + lum * 1.25), shorts * 0.94);
+            diffuseColor.rgb = mix(diffuseColor.rgb, corCamiseta * (0.42 + lum * 1.25), camiseta * 0.94);
+            // faixa branca na barra da camiseta
+            float faixa = smoothstep(1.00, 1.02, y) * (1.0 - smoothstep(1.06, 1.08, y))
+              * (1.0 - smoothstep(0.28, 0.38, ax));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96), faixa * 0.9);
+            // emblema redondo no peito, só na frente
+            float dEmb = length(vec2(vBindPos.x, (y - 1.30) * 1.15));
+            float frente = smoothstep(0.05, 0.10, vBindPos.z);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.93, 0.78),
+              (1.0 - smoothstep(0.10, 0.115, dEmb)) * frente * 0.95);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.35, 0.10),
+              (1.0 - smoothstep(0.055, 0.07, dEmb)) * frente * 0.9);
+            // tênis vermelho de sola branca
+            float tenis = 1.0 - smoothstep(0.11, 0.15, y);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.16, 0.14) * (0.5 + lum), tenis * 0.9);
+            float sola = 1.0 - smoothstep(0.035, 0.055, y);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95), sola * 0.95);
+          }`);
+    }
   };
-  material.customProgramCacheKey = () => 'menino-roupa';
+  material.customProgramCacheKey = () => (comRoupa ? 'menino-roupa-gordo' : 'menino-gordo');
+  material.needsUpdate = true;
 }
 async function carregaMeninoGLB() {
   const gltf = await carregaGLB64('menino');
@@ -794,21 +890,30 @@ async function carregaMeninoGLB() {
   }
   console.log('[menino-lanche] modelo humano carregado');
   {
-    const modelo = normalizaGLB(gltf.scene, 2.12);
+    const modelo = normalizaGLB(gltf.scene, 2.05);
     modelo.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     modelo.traverse((o) => {
       if (o.isBone) {
         glb.ossos[o.name] = o;
         glb.rest[o.name] = o.quaternion.clone();
       }
-      if (o.isMesh && o.material && o.material.name === 'MI_Superhero_Male') tingeRoupa(o.material);
+      if (o.isMesh && o.material) {
+        // corpo ganha roupa pintada; rosto/olhos/sobrancelhas só engordam
+        injetaEngordar(o.material, o.material.name === 'MI_Superhero_Male');
+        if (o.name === 'Eyebrows') o.material.color = new THREE.Color(0x7a4a28);
+        if (o.material.roughness !== undefined) o.material.roughness = .68;
+      }
     });
     glb.pelvisRestPos = glb.ossos.pelvis ? glb.ossos.pelvis.position.clone() : null;
+    if (glb.ossos.hand_r) {
+      lancheMao.position.set(0, .02, .10);
+      lancheMao.rotation.set(2.55, 0, .35);
+      glb.ossos.hand_r.add(lancheMao);
+    }
     glb.root = modelo;
     glb.mixer = new THREE.AnimationMixer(modelo);
     corpoG.add(modelo);
     pecinhas.visible = false;
-    acessorios.visible = true;
     glb.carregou = true;
     aplicaPesoVisual(true);
     carregaCabelo();
@@ -835,7 +940,9 @@ async function carregaCabelo() {
     cabeloClone.castShadow = true; cabeloClone.frustumCulled = false;
     if (cabeloClone.material) {
       cabeloClone.material = cabeloClone.material.clone();
-      cabeloClone.material.color = new THREE.Color(0x9c6642); // castanho
+      // a textura do cabelo é cinza-clara: o tint castanho dá a cor real
+      cabeloClone.material.color = new THREE.Color(0x7a4a28);
+      injetaEngordar(cabeloClone.material, false); // acompanha a cabeça gorda
     }
     glb.root.add(cabeloClone);
   }
@@ -874,26 +981,37 @@ const REPOUSO_MIXAMO = {
   mixamorigLeftFoot: [.55, 0, 0, .835], mixamorigRightFoot: [.55, 0, 0, .835],
   mixamorigLeftToeBase: [.335, 0, 0, .942], mixamorigRightToeBase: [.335, 0, 0, .942],
 };
-function converteClipeMixamo(clip) {
+// altura de quadril "em pé" de cada clipe (cm): o padrão Mixamo é ~103,
+// mas equilibrando foi gravado em cima de uma viga (~172). Sem normalizar
+// por essa base, o sobe-e-desce do quadril afunda ou flutua o menino.
+const BASE_QUADRIL = { equilibrando: 172 };
+function converteClipeMixamo(clip, nome) {
   if (!clip.tracks.some((t) => t.name.startsWith('mixamorig'))) return clip;
   const trilhas = [];
   const qFonte = new THREE.Quaternion(), qAlvo = new THREE.Quaternion();
+  const mediana = (arr) => { const a = [...arr].sort((x, y) => x - y); return a[Math.floor(a.length / 2)] || 0; };
   for (const trilha of clip.tracks) {
     const [ossoFonte, prop] = [trilha.name.slice(0, trilha.name.lastIndexOf('.')),
       trilha.name.slice(trilha.name.lastIndexOf('.') + 1)];
     const ossoAlvo = MAPA_MIXAMO[ossoFonte];
     if (!ossoAlvo || !glb.ossos[ossoAlvo]) continue; // ombros/dedos: ficam no repouso
     if (prop === 'position') {
-      // só o sobe-e-desce do quadril (cm -> m), no eixo local da pelvis;
-      // quem anda de verdade é o piloto
+      // sobe-e-desce e balanço lateral do quadril (cm -> m), normalizados
+      // pela altura em pé do clipe e limitados; quem anda é o piloto.
+      // Eixos locais da pelvis: x lateral, y para trás, z para cima.
       if (ossoFonte !== 'mixamorigHips') continue;
+      const v = trilha.values;
+      const ys = []; for (let i = 1; i < v.length; i += 3) ys.push(v[i]);
+      if (Math.max(...ys) < 3) continue; // clipe em metros (susto): sem quadril
       const repouso = glb.ossos.pelvis.position;
-      const v = trilha.values, valores = new Float32Array(v.length);
-      const y0 = v[1];
+      const baseY = BASE_QUADRIL[nome] || 103;
+      const medX = mediana(Array.from({ length: v.length / 3 }, (_, i) => v[i * 3]));
+      const medZ = mediana(Array.from({ length: v.length / 3 }, (_, i) => v[i * 3 + 2]));
+      const valores = new Float32Array(v.length);
       for (let i = 0; i < v.length; i += 3) {
-        valores[i] = repouso.x + (v[i] - v[0]) * .01;
-        valores[i + 1] = repouso.y;
-        valores[i + 2] = repouso.z + (v[i + 1] - y0) * .01;
+        valores[i] = repouso.x + clamp((v[i] - medX) * .01, -.25, .25);
+        valores[i + 1] = repouso.y - clamp((v[i + 2] - medZ) * .01, -.15, .15);
+        valores[i + 2] = repouso.z + clamp((v[i + 1] - baseY) * .01, -.5, .18);
       }
       trilhas.push(new THREE.VectorKeyframeTrack('pelvis.position', trilha.times, valores));
     } else if (prop === 'quaternion') {
@@ -919,22 +1037,27 @@ async function carregaAnimacoes() {
     {
       let clip = g.animations && g.animations[0];
       if (!clip || !glb.mixer) return;
-      clip = converteClipeMixamo(clip);
-      clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.position'));
+      clip = converteClipeMixamo(clip, nome);
+      // mantém a trilha do quadril: é ela que dá o sobe-e-desce natural
+      // (agachada do pouso, balanço da dança); sem ela ele desliza rígido
+      if (clip.tracks.some((t) => t.name === 'pelvis.position')) glb.comQuadril.add(nome);
       const acao = glb.mixer.clipAction(clip);
       acao.enabled = true;
       glb.acoes[nome] = acao;
     }
   }));
 }
-// troca de animação com crossfade; override segura por `segundos`
-function tocaAnim(nome, { loop = true, segundos = 0, timeScale = 1, fade = .28 } = {}) {
+// troca de animação com crossfade; override segura por `segundos`;
+// `inicio` (segundos dentro do clipe) pula a parte que não serve —
+// ex.: aterrissando começa caindo de 3 m, mas ele já pousou
+function tocaAnim(nome, { loop = true, segundos = 0, timeScale = 1, fade = .35, inicio = 0 } = {}) {
   const acao = glb.acoes[nome];
   if (!acao) return false;
   if (segundos > 0) { glb.overrideAte = performance.now() + segundos * 1000; glb.overrideNome = nome; }
-  if (glb.atual === nome && acao.isRunning()) { acao.timeScale = timeScale; return true; }
+  if (glb.atual === nome && acao.isRunning() && !inicio) { acao.timeScale = timeScale; return true; }
   const anterior = glb.atual ? glb.acoes[glb.atual] : null;
   acao.reset();
+  if (inicio > 0) acao.time = Math.min(inicio, acao.getClip().duration - .05);
   acao.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
   acao.clampWhenFinished = !loop;
   acao.timeScale = timeScale;
@@ -961,7 +1084,7 @@ async function carregaArvoreGLB() {
   arvoresPecinhas.forEach((arv) => {
     const dentro = cloneSkinned(g.scene); // já vem em pé (altura ~6,9 unid.)
     const embrulho = new THREE.Group(); embrulho.add(dentro);
-    const modelo = normalizaGLB(embrulho, rnd(.95, 1.2));
+    const modelo = normalizaGLB(embrulho, rnd(.68, .88));
     const caixaArv = new THREE.Box3().setFromObject(modelo);
     const centroArv = new THREE.Vector3(); caixaArv.getCenter(centroArv);
     modelo.position.x -= centroArv.x; modelo.position.z -= centroArv.z;
@@ -986,58 +1109,41 @@ carregaArvoreGLB();
 function aplicaPesoVisual(forca = false) {
   const kg = menino.kgVisual;
   const f = clamp((kg - PESO_INICIAL) / (PESO_META - PESO_INICIAL), 0, 1);
+  // curva agressiva: aos 80 kg (f=0,44) ele já está bem gordinho (g=0,56)
+  const g = Math.pow(f, .72);
+  glb.uniforms.uGordura.value = g;
   const faseIdx = faseDoPeso(kg);
   if (faseIdx !== menino.faseVisual || forca) {
     menino.faseVisual = faseIdx;
-    const fase = FASES_PESO[faseIdx];
-    accCamiseta.material.color.set(fase.corCamiseta);
-    accBarriga.material.color.set(fase.corCamiseta);
-    accShorts.material.color.set(fase.corShort);
+    const cor = PALETA_ROUPA[faseIdx] || PALETA_ROUPA[0];
+    glb.uniforms.corCamiseta.value.set(cor.camiseta);
+    glb.uniforms.corShort.value.set(cor.short);
     const p = pecinhas.userData.partes;
-    p.peito.material.color.set(fase.corCamiseta);
-    p.barriga.material.color.set(fase.corCamiseta);
-    p.mangaE.material.color.set(fase.corCamiseta);
-    p.mangaD.material.color.set(fase.corCamiseta);
-    p.shorts.material.color.set(fase.corShort);
-    if (glb.shaderRoupa) {
-      glb.shaderRoupa.uniforms.corCamiseta.value.set(fase.corCamiseta);
-      glb.shaderRoupa.uniforms.corShort.value.set(fase.corShort);
-    }
+    p.peito.material.color.set(cor.camiseta);
+    p.barriga.material.color.set(cor.camiseta);
+    p.mangaE.material.color.set(cor.camiseta);
+    p.mangaD.material.color.set(cor.camiseta);
+    p.shorts.material.color.set(cor.short);
   }
-  // escala não-uniforme do corpo inteiro é aplicada no laço (com a agachada)
-  // ossos: X/Z engorda sem mudar a altura (eixos conferidos no GLB)
+  // ossos: só abrir ombros/quadril de leve para acompanhar o volume e
+  // deixar a cabeça maior (proporção de menino, não de adulto).
+  // Quem engorda de verdade é o shader — escalar osso distorce o esqueleto.
   if (glb.carregou) {
-    const escalaOsso = (nome, sx, sz, sy = 1) => {
+    const escalaOsso = (nome, sx, sy, sz) => {
       const o = glb.ossos[nome];
       if (o) o.scale.set(sx, sy, sz);
     };
-    escalaOsso('spine_01', 1 + .9 * f, 1 + 1.0 * f);
-    escalaOsso('spine_02', 1 + .75 * f, 1 + .85 * f);
-    escalaOsso('spine_03', 1 + .5 * f, 1 + .55 * f);
-    escalaOsso('pelvis', 1 + .6 * f, 1 + .65 * f);
-    escalaOsso('thigh_l', 1 + .65 * f, 1 + .65 * f);
-    escalaOsso('thigh_r', 1 + .65 * f, 1 + .65 * f);
-    escalaOsso('calf_l', 1 + .45 * f, 1 + .45 * f);
-    escalaOsso('calf_r', 1 + .45 * f, 1 + .45 * f);
-    escalaOsso('upperarm_l', 1 + .6 * f, 1 + .6 * f);
-    escalaOsso('upperarm_r', 1 + .6 * f, 1 + .6 * f);
-    escalaOsso('lowerarm_l', 1 + .4 * f, 1 + .4 * f);
-    escalaOsso('lowerarm_r', 1 + .4 * f, 1 + .4 * f);
-    escalaOsso('Head', 1 + .2 * f, 1 + .2 * f, 1 + .08 * f);
+    escalaOsso('spine_03', 1 + .16 * g, 1, 1 + .08 * g);
+    escalaOsso('pelvis', 1 + .14 * g, 1, 1 + .08 * g);
+    escalaOsso('Head', 1.16 + .10 * g, 1.12 + .04 * g, 1.14 + .06 * g);
   }
-  // acessórios/pecinhas: barriga e bochechas crescem mais que o resto
-  accBarriga.scale.set(1 + .85 * f, .92 + .3 * f, .92 + .8 * f);
-  accBarriga.position.z = .13 + .15 * f;
-  accCamiseta.scale.set(1.04 + .38 * f, 1.28, .74 + .34 * f);
-  accShorts.scale.set(1 + .45 * f, 1, 1 + .45 * f);
-  const bochecha = .55 + 1.15 * f;
-  accBochechaE.scale.set(bochecha, .75 * bochecha, .55 * bochecha);
-  accBochechaD.scale.copy(accBochechaE.scale);
+  // pecinhas (fallback): barriga e bochechas crescem bem mais que o resto
   const p = pecinhas.userData.partes;
-  p.barriga.scale.set(1 + .9 * f, .9 + .35 * f, .9 + .85 * f);
-  p.peito.scale.set(1 + .45 * f, 1.18, .82 + .4 * f);
-  p.shorts.scale.set(1 + .5 * f, 1, 1 + .5 * f);
-  p.bochechaE.scale.set(1 + 1.2 * f, .75 * (1 + 1.2 * f), .6 * (1 + 1.2 * f));
+  p.barriga.scale.set(1 + 1.25 * g, .9 + .45 * g, .9 + 1.15 * g);
+  p.barriga.position.z = .1 + .16 * g;
+  p.peito.scale.set(1 + .6 * g, 1.18, .82 + .55 * g);
+  p.shorts.scale.set(1 + .65 * g, 1, 1 + .65 * g);
+  p.bochechaE.scale.set(1 + 1.4 * g, .75 * (1 + 1.4 * g), .6 * (1 + 1.4 * g));
   p.bochechaD.scale.copy(p.bochechaE.scale);
 }
 aplicaPesoVisual(true);
@@ -1366,9 +1472,11 @@ function pouso(plat, forca = 1) {
   if (gordura() > .32) somRange();
   menino.agacha = .32;
   const pesado = menino.faseVisual >= 3;
-  if (!tocaAnim(pesado ? 'aterrissando_pesado' : 'aterrissando', { segundos: .8, timeScale: 1.7, loop: false })) {
-    tocaAnim('aterrissando', { segundos: .8, timeScale: 1.7, loop: false });
-  }
+  // amortecimento do pouso: entra já na agachada do clipe e levanta
+  const pousoAnim = pesado
+    ? tocaAnim('aterrissando_pesado', { segundos: 1.05, timeScale: 1.25, loop: false, fade: .14 })
+    : tocaAnim('aterrissando', { segundos: .95, timeScale: 1.35, loop: false, fade: .14, inicio: .42 });
+  if (!pousoAnim) tocaAnim('aterrissando', { segundos: .95, timeScale: 1.35, loop: false, fade: .14, inicio: .42 });
   if (gordura() > .62 && Math.random() < .45) {
     setTimeout(() => tocaAnim('equilibrando', { segundos: 1.6, timeScale: 1.15 }), 650);
   }
@@ -1392,17 +1500,18 @@ function iniciaPulo(alvo) {
   menino.para.set(alvo.g.position.x - .25, alvo.baseY, alvo.g.position.z + .1);
   menino.platAlvo = alvo;
   const dist = menino.de.distanceTo(menino.para);
-  menino.durPulo = (.72 + dist * .07) * (1 + gordura() * .5);
-  menino.alturaPulo = 1.65 - gordura() * .45;
+  menino.durPulo = (.78 + dist * .06) * (1 + gordura() * .45);
+  menino.alturaPulo = 1.35 - gordura() * .35;
   menino.estado = 'pulando';
   menino.tEstado = 0;
   menino.agacha = .22;
   somPulo();
-  if (!tocaAnim('pulando', { segundos: menino.durPulo, loop: false })) {
-    tocaAnim('correndo', { segundos: menino.durPulo, timeScale: 1.3 - gordura() * .5 });
-  }
+  // base calma + pose de pulo procedural por fase do arco (overlayPulo):
+  // nada de "correndo no ar" com as pernas pedalando sem chão
+  tocaAnim('parado_feliz', { segundos: menino.durPulo, timeScale: .7, fade: .18 });
 }
 function atualizaPiloto(dt) {
+  if (PARAM.foto) return; // print de validação: pose congelada
   if (cenaRodando || festaRodando) return;
   menino.tEstado += dt;
   if (menino.estado === 'parado') {
@@ -1947,7 +2056,7 @@ function animBase() {
   if (festaRodando || cenaRodando) return;
   const f = gordura();
   if (menino.estado === 'pulando') {
-    if (!temAnim('pulando')) tocaAnim('correndo', { timeScale: 1.25 - f * .45 });
+    tocaAnim('parado_feliz', { timeScale: .7 }); // pose vem do overlayPulo
   } else if (menino.estado === 'comendo' || performance.now() < menino.felizAte) {
     tocaAnim('parado_feliz', { timeScale: 1.05 });
   } else if (menino.faseVisual >= 2) {
@@ -1956,7 +2065,12 @@ function animBase() {
     tocaAnim('parado_feliz', { timeScale: .9 });
   }
 }
-// overlay procedural sobre o GLB (comer/abraçar/falar) — aplicado após o mixer
+// Overlay procedural sobre o GLB, aplicado após o mixer. Eixos locais
+// conferidos no esqueleto: spine/Head x+ inclina para a frente;
+// upperarm x+ joga o braço para a frente, z+ levanta o esquerdo e
+// abaixa o direito (levantar os dois = l z+, r z-); lowerarm x+ dobra
+// o cotovelo; thigh x- perna para a frente, x+ para trás; calf x+
+// dobra o joelho; clavicle x+ encolhe o ombro para cima.
 const _euler = new THREE.Euler();
 const _quat = new THREE.Quaternion();
 function giraOsso(nome, x, y, z) {
@@ -1965,29 +2079,83 @@ function giraOsso(nome, x, y, z) {
   _quat.setFromEuler(_euler.set(x, y, z));
   o.quaternion.multiply(_quat);
 }
+const suave = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+// pose de pulo por fase do arco: impulsão de pernas trocadas, joelhos
+// encolhidos no topo, pernas e braços preparando o pouso na descida
+function overlayPulo(k) {
+  const chaves = [
+    // k, braçoZ, braçoX, cotovelo, coxaL, joelhoL, coxaR, joelhoR, troncoX
+    [0.00, 2.05, .25, .35, -.75, .55, .55, .90, -.08],
+    [0.35, 1.85, .40, .45, -.85, .95, -.25, 1.05, .02],
+    [0.55, 1.55, .55, .55, -.95, 1.25, -.95, 1.25, .08],
+    [0.80, .80, .95, .35, -.45, .45, -.35, .40, .18],
+    [1.00, .55, 1.05, .25, -.38, .35, -.38, .35, .22],
+  ];
+  let a = chaves[0], b = chaves[chaves.length - 1];
+  for (let i = 0; i < chaves.length - 1; i++) {
+    if (k >= chaves[i][0] && k <= chaves[i + 1][0]) { a = chaves[i]; b = chaves[i + 1]; break; }
+  }
+  const m = suave(a[0], b[0], k);
+  const v = a.map((x, i) => lerp(x, b[i], m));
+  const w = suave(0, .14, k); // entra suave na impulsão
+  giraOsso('upperarm_l', v[2] * w, 0, v[1] * w);
+  giraOsso('upperarm_r', v[2] * w, 0, -v[1] * w);
+  giraOsso('lowerarm_l', v[3] * w, 0, 0);
+  giraOsso('lowerarm_r', v[3] * w, 0, 0);
+  giraOsso('thigh_l', v[4] * w, 0, 0);
+  giraOsso('calf_l', v[5] * w, 0, 0);
+  giraOsso('thigh_r', v[6] * w, 0, 0);
+  giraOsso('calf_r', v[7] * w, 0, 0);
+  giraOsso('spine_02', v[8] * w, 0, 0);
+  giraOsso('Head', -v[8] * .55 * w, 0, 0);
+}
 function overlayProcedural(t) {
   if (!glb.carregou) return;
+  // respiração e ombros vivos (os clipes Mixamo não trazem clavícula)
+  const respira = Math.sin(t * 1.9);
+  giraOsso('spine_03', respira * .022, 0, 0);
+  giraOsso('clavicle_l', .03 + respira * .028, 0, 0);
+  giraOsso('clavicle_r', .03 + respira * .028, 0, 0);
+  if (glb.atual === 'correndo' || glb.atual === 'andando_feliz') {
+    const passo = Math.sin(t * 10.5);
+    giraOsso('clavicle_l', passo * .07, 0, 0);
+    giraOsso('clavicle_r', -passo * .07, 0, 0);
+    giraOsso('spine_02', 0, passo * .055, 0);
+  }
+  if (menino.estado === 'pulando' && !cenaRodando && !festaRodando) {
+    overlayPulo(clamp(menino.tEstado / menino.durPulo, 0, 1));
+  }
   if (menino.comendo > 0) {
-    const mastiga = Math.sin(t * 11) * .16;
-    giraOsso('Head', .34 + mastiga, 0, Math.sin(t * 5.5) * .06);
-    giraOsso('upperarm_r', -.7 + Math.sin(t * 11) * .22, 0, .55);
-    giraOsso('lowerarm_r', -1.15 + Math.sin(t * 11) * .3, 0, 0);
-    giraOsso('spine_03', .14, 0, 0);
+    // mão direita levando o hambúrguer à boca, mastigando de boca cheia
+    const mastiga = Math.sin(t * 11);
+    giraOsso('Head', .18 + mastiga * .11, Math.sin(t * 5.5) * .05, Math.sin(t * 5.5) * .05);
+    giraOsso('upperarm_r', .62 + mastiga * .10, 0, -.22);
+    giraOsso('lowerarm_r', 1.58 + mastiga * .16, 0, 0);
+    giraOsso('upperarm_l', .38, 0, .18);
+    giraOsso('lowerarm_l', .75 + mastiga * .08, 0, 0);
+    giraOsso('spine_03', .12, 0, 0);
   } else if (menino.abracando > 0) {
-    giraOsso('upperarm_l', -.85, 0, -.5);
-    giraOsso('upperarm_r', -.85, 0, .5);
-    giraOsso('Head', .12, Math.sin(t * 3) * .12, 0);
+    giraOsso('upperarm_l', 1.05, 0, -.35);
+    giraOsso('upperarm_r', 1.05, 0, .35);
+    giraOsso('lowerarm_l', .55, 0, 0);
+    giraOsso('lowerarm_r', .55, 0, 0);
+    giraOsso('Head', .12, Math.sin(t * 3) * .12, Math.sin(t * 3) * .08);
   } else if (menino.falando && !cenaRodando) {
     giraOsso('Head', Math.sin(t * 4.4) * .07, Math.sin(t * 2.6) * .14, Math.sin(t * 3.1) * .05);
-    giraOsso('upperarm_l', Math.sin(t * 4.6) * .18, 0, -.12);
-    giraOsso('upperarm_r', Math.cos(t * 4.1) * .18, 0, .12);
+    giraOsso('upperarm_l', .38 + Math.sin(t * 4.6) * .26, 0, -.10);
+    giraOsso('upperarm_r', .38 + Math.cos(t * 4.1) * .26, 0, .10);
+    giraOsso('lowerarm_l', .55 + Math.sin(t * 4.6) * .2, 0, 0);
+    giraOsso('lowerarm_r', .55 + Math.cos(t * 4.1) * .2, 0, 0);
   }
   if (menino.caindo > 0) {
-    giraOsso('upperarm_l', Math.sin(t * 16) * .8, 0, -1.4);
-    giraOsso('upperarm_r', Math.cos(t * 15) * .8, 0, 1.4);
-    giraOsso('thigh_l', Math.sin(t * 13) * .5, 0, 0);
-    giraOsso('thigh_r', Math.cos(t * 12) * .5, 0, 0);
+    giraOsso('upperarm_l', Math.sin(t * 16) * .5, 0, 2.3 + Math.sin(t * 13) * .45);
+    giraOsso('upperarm_r', Math.cos(t * 15) * .5, 0, -2.3 - Math.cos(t * 12) * .45);
+    giraOsso('thigh_l', Math.sin(t * 13) * .6, 0, 0);
+    giraOsso('thigh_r', Math.cos(t * 12) * .6, 0, 0);
+    giraOsso('calf_l', .6 + Math.sin(t * 11) * .4, 0, 0);
+    giraOsso('calf_r', .6 + Math.cos(t * 10) * .4, 0, 0);
   }
+  lancheMao.visible = menino.comendo > 0;
 }
 // pecinhas: animação procedural completa (fallback sem GLB)
 function animaPecinhas(t, dt) {
@@ -2149,18 +2317,31 @@ function comecar() {
   $('inicio').classList.add('some');
   try { audioCtx(); } catch { /* navegador sem áudio */ }
   if (window.speechSynthesis) speechSynthesis.getVoices();
-  conecta();
+  if (!PARAM.foto) conecta(); // foto de validação não mexe no servidor
 }
 $('inicio').addEventListener('click', comecar);
 addEventListener('pointerdown', () => { if (iniciado) { try { audioCtx(); } catch { /* ok */ } } });
 if (PARAM.auto) comecar();
 atualizaBalanca({ kg: PESO_INICIAL, falta: PESO_META - PESO_INICIAL, faseNome: FASES_PESO[0].nome, rodada: 1 });
+if (PARAM.kg !== null) { // peso fixo para print de validação (?kg=80&foto=1)
+  menino.kgServidor = PARAM.kg;
+  menino.kgVisual = PARAM.kg;
+  aplicaPesoVisual(true);
+  atualizaBalanca({ kg: PARAM.kg, falta: PESO_META - PARAM.kg, rodada: 1 });
+}
+if (PARAM.foto === 'pulo') {
+  menino.estado = 'pulando'; menino.durPulo = 1; menino.tEstado = .5;
+  menino.pos.set(.9, 1.15, 0);
+} else if (PARAM.foto === 'comendo') {
+  menino.estado = 'comendo'; menino.comendo = 9999;
+}
 redimensiona();
+camera.userData.dist = camera.userData.distAlvo;
 
 // ---------------------------------------------------------------- laço principal
 const relogio = new THREE.Clock();
 let tGlobal = 0, proxPassarinho = 6;
-const camAlvo = new THREE.Vector3(1.05, 1.05, 0); // já enquadrado no menino
+const camAlvo = new THREE.Vector3(1.08, .98, 0); // já enquadrado no menino
 function anima() {
   requestAnimationFrame(anima);
   const dt = Math.min(relogio.getDelta(), .05);
@@ -2178,7 +2359,7 @@ function anima() {
   // peso visual persegue o do servidor (engorda durante a cena)
   const difKg = menino.kgServidor - menino.kgVisual;
   if (Math.abs(difKg) > .01) {
-    const passo = clamp(difKg * dt * .55, -dt * 6, dt * 6);
+    const passo = clamp(difKg * dt * .8, -dt * 9, dt * 9);
     menino.kgVisual += Math.abs(passo) < Math.abs(difKg) ? passo : difKg;
     aplicaPesoVisual();
   }
@@ -2196,16 +2377,24 @@ function anima() {
     squash = 1 - Math.sin(clamp(menino.agacha / .32, 0, 1) * Math.PI) * (.1 + gordura() * .09);
   }
   const f = gordura();
-  corpoG.scale.set((1 + .4 * f) / Math.sqrt(squash), (1 - .045 * f) * squash, (1 + .36 * f) / Math.sqrt(squash));
-  // barriga balançando no pulo quando pesado
-  if (acessorios.visible) {
-    const balanco = menino.estado === 'pulando' ? Math.sin(t * 9) * .05 * f : Math.sin(t * 2.4) * .015 * f;
-    accBarriga.position.y = 1.04 + balanco;
-  }
+  // escala geral discreta: o volume vem do shader, não de esticar o corpo
+  corpoG.scale.set((1 + .16 * f) / Math.sqrt(squash), (1 - .03 * f) * squash, (1 + .10 * f) / Math.sqrt(squash));
+  // inclinação para a frente durante o arco do pulo
+  const inclinaAlvo = menino.estado === 'pulando' && !cenaRodando
+    ? -.11 * Math.sin(clamp(menino.tEstado / menino.durPulo, 0, 1) * Math.PI) : 0;
+  corpoG.rotation.z = lerp(corpoG.rotation.z, inclinaAlvo, Math.min(1, dt * 8));
 
   animBase();
   if (glb.mixer) glb.mixer.update(dt);
-  if (glb.pelvisRestPos && glb.ossos.pelvis) glb.ossos.pelvis.position.copy(glb.pelvisRestPos);
+  // clipes adaptados (correndo/andando/tropecando) não trazem trilha do
+  // quadril: balanço procedural para não deslizar rígido. Os do Mixamo
+  // já trazem o sobe-e-desce normalizado na conversão.
+  if (glb.carregou && glb.pelvisRestPos && glb.ossos.pelvis && !glb.comQuadril.has(glb.atual)) {
+    const bob = glb.atual === 'correndo' ? Math.abs(Math.sin(t * 10.5)) * .055
+      : glb.atual === 'andando_feliz' ? Math.abs(Math.sin(t * 7)) * .035
+        : Math.sin(t * 1.9) * .012;
+    glb.ossos.pelvis.position.set(glb.pelvisRestPos.x, glb.pelvisRestPos.y, glb.pelvisRestPos.z + bob);
+  }
   if (glb.carregou) aplicaPesoVisual(); // escala dos ossos por cima do mixer
   overlayProcedural(t);
   animaPecinhas(t, dt);
@@ -2226,7 +2415,7 @@ function anima() {
     if (plat.comida) {
       const c = plat.comidas[plat.comida];
       c.rotation.y += dt * 1.6;
-      c.position.y = .55 + Math.sin(t * 2.6 + plat.g.position.x) * .09;
+      c.position.y = .52 + Math.sin(t * 2.6 + plat.g.position.x) * .09;
     }
   }
 
@@ -2281,15 +2470,18 @@ function anima() {
     if (tf.t > 1.6) { scene.remove(tf.sp); textosFlutuantes.splice(i, 1); }
   }
 
-  // câmera de lado/frente levemente inclinada, acompanhando o menino
-  const alvoX = menino.pos.x + 1.05;
-  const alvoY = clamp(menino.pos.y, -2.6, 3.2) + 1.05;
-  camAlvo.x = lerp(camAlvo.x, alvoX, Math.min(1, dt * 3.2));
-  camAlvo.y = lerp(camAlvo.y, alvoY, Math.min(1, dt * 2.6));
-  camera.position.set(camAlvo.x - .8, camAlvo.y + 1.9, camera.userData.dist);
+  // câmera perto, de lado/frente, acompanhando o menino (herói do
+  // quadro); nas cenas/festa recua um pouco para caber o prop gigante
+  const alvoX = menino.pos.x + 1.08;
+  const alvoY = clamp(menino.pos.y, -2.6, 3.2) + .98;
+  camAlvo.x = lerp(camAlvo.x, alvoX, Math.min(1, dt * 3.4));
+  camAlvo.y = lerp(camAlvo.y, alvoY, Math.min(1, dt * 2.8));
+  const distAlvo = camera.userData.distAlvo * ((cenaRodando || festaRodando) ? 1.28 : 1);
+  camera.userData.dist = lerp(camera.userData.dist, distAlvo, Math.min(1, dt * 2.2));
+  camera.position.set(camAlvo.x - .55, camAlvo.y + 1.35, camera.userData.dist);
   camera.lookAt(camAlvo.x, camAlvo.y, 0);
 
   renderer.render(scene, camera);
 }
-window.__meninoDebug = { glb, menino, corpoG, acessorios, pecinhas, camera };
+window.__meninoDebug = { glb, menino, corpoG, pecinhas, camera };
 anima();
