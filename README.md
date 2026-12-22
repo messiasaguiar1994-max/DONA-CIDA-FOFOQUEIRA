@@ -2,15 +2,18 @@
 
 Jogo interativo de live do TikTok em **tela vertical**: na parte de cima
 (~1/3) fica o **streamer de máscara em facecam grande** (cadeira gamer,
-fone com microfone, capuz/boné, selo AO VIVO) reagindo às cenas com IA e
-voz próprias; na parte de baixo (~2/3) o **menino magrinho pula sozinho de
+fone com microfone, selo AO VIVO) **respondendo diretamente ao chat**,
+nomeando quem comentou, e reagindo às cenas com IA e voz próprias; na
+parte de baixo (~2/3) o **Ortiz pula sozinho de
 plataforma flutuante em plataforma no céu colhendo hambúrgueres** e vai
 engordando — magrinho (40 kg) → barriguinha (55) → gordinho (75) → gordão
 (100) → bola (130 kg = meta). Ao bater a meta: festa com confete e dança,
 a plataforma quebra com o peso, ele cai de bunda numa nuvem de poeira,
-levanta e a rodada recomeça magrinho. Comentários do chat ele responde de
-boca cheia (IA ou frases prontas) e presentes disparam cenas de comida que
-somam (ou tiram) quilos. **Ninguém pede presente, promete nada nem fala
+levanta e a rodada recomeça magrinho. **Quem responde os comentários do
+chat é o streamer** (IA ou frases prontas, sempre nomeando a pessoa); o
+Ortiz fica com as cenas, os agradecimentos e resmungos ocasionais de boca
+cheia, sem responder o mesmo comentário de novo. Presentes disparam cenas de comida que
+somam (ou tiram) quilos. **Ninguém pede presente, promete recompensa nem fala
 nome de presente** — os presentes só viram cenas e kg (filtro final no
 servidor).
 
@@ -55,11 +58,13 @@ O mapa vive em `presentes-mapa.js` (compartilhado servidor + cliente):
 
 Sequências (streak) contam uma vez só, com a quantidade somada. Os kg
 entram no peso **na hora**; a cena entra na fila com prioridade (fura
-comentários, no máximo 3 cenas seguidas antes de um comentário esperando),
-o cardápio some durante a cena, e depois da animação o menino agradece de
-boca cheia **nomeando quem mandou** — e o streamer reage em ~65% das cenas
-(no máximo 1 fala a cada 22 s; comentários ele comenta ~30% das vezes),
-nunca por cima da fala do menino. Os lanchinhos das plataformas também
+comentários; depois de 1 cena, um comentário esperando entra antes da
+próxima cena), o cardápio some durante a cena, e depois da animação o
+Ortiz agradece de boca cheia **nomeando quem mandou** — e o streamer reage
+em ~65% das cenas (cooldown de 10 s entre reações), nunca por cima da
+fala do Ortiz. **Comentário do chat o streamer sempre responde direto**,
+nomeando a pessoa, com cooldown de só 3 s entre falas dele; se houver
+cena tocando, ele responde logo depois dela e do agradecimento. Os lanchinhos das plataformas também
 somam frações (hambúrguer +0,40 kg, batata +0,20, refri +0,15).
 
 ## Peso persistente
@@ -133,16 +138,16 @@ Nunca colocar valor de chave em código ou neste README.
 
 | Variável | Para quê |
 |---|---|
-| `GEMINI_API_KEY` | IA principal do menino e do streamer (várias chaves por vírgula; chave que estoura o limite descansa 429/503) |
+| `GEMINI_API_KEY` | IA principal do streamer (respostas ao chat e reações) e do Ortiz (várias chaves por vírgula; chave que estoura o limite descansa 429/503) |
 | `GEMINI_MODEL` | modelo Gemini (padrão `gemini-2.0-flash`) |
 | `OPENAI_API_KEY` / `OPENAI_API_KEY_2` / `OPENAI_API_KEY_3` | IA reserva, em rodízio (chave sem crédito pausa 10 min) |
 | `OPENAI_MODEL` | modelo OpenAI (padrão `gpt-4o-mini`) |
 | `FISH_API_KEY` | voz Fish Audio (principal) |
 | `FISH_VOICE_ID` | id da voz do menino na Fish |
-| `FISH_VOICE_STREAMER` | id da voz jovem do streamer na Fish |
+| `FISH_VOICE_STREAMER` | id da voz natural do streamer na Fish (obrigatório junto do `FISH_API_KEY` para a voz Fish dele) |
 | `FISH_MODEL` | modelo Fish (padrão `s2.1-pro-free`) |
 | `ELEVEN_API_KEY` | voz ElevenLabs (reserva da Fish) |
-| `ELEVEN_VOICE_ID` / `ELEVEN_VOICE_STREAMER` | ids das vozes do menino / do streamer na ElevenLabs |
+| `ELEVEN_VOICE_ID` / `ELEVEN_VOICE_STREAMER` | ids das vozes do Ortiz / do streamer na ElevenLabs (reserva natural se a Fish faltar/falhar) |
 | `ELEVEN_MODEL` | modelo ElevenLabs (padrão `eleven_flash_v2_5`) |
 | `EULER_API_KEY` | assinatura da conexão com a live do TikTok (Euler, `signApiKey`) |
 | `TIKTOK_USERNAME` | @ da live para conectar sozinho quando a tela abrir |
@@ -151,9 +156,18 @@ Nunca colocar valor de chave em código ou neste README.
 | `EDGE_VOICE_MENINO` / `EDGE_VOICE_STREAMER` | vozes Microsoft Edge (padrão `pt-BR-AntonioNeural`, menino mais agudo) |
 | `PORT` | porta HTTP (o Render define sozinho) |
 
+**Para o streamer responder ao chat com IA e voz natural**, cadastre no
+Environment do serviço no Render, copiando os valores dos outros jogos
+(ex.: Luga o Ovo / Tio Julius) sem colar chave em chat: `GEMINI_API_KEY`
+(ou `OPENAI_API_KEY`) + `FISH_API_KEY` + `FISH_VOICE_STREAMER`. A reserva
+de voz é `ELEVEN_API_KEY` + `ELEVEN_VOICE_STREAMER`. Confira em `GET
+/saude`: `streamer.ia` mostra `gemini`/`openai` e `streamer.voz` mostra
+`fish`/`eleven` quando está tudo certo (`streamer.respondeChat: true`).
+
 Sem nenhuma chave de IA, os dois usam frases prontas contextualizadas e o
-jogo não trava. Sem Fish/Eleven, a voz cai para a Microsoft (Edge, grátis)
-e, se nem isso responder, para a voz do navegador (pitch próprio de cada um).
+jogo não trava. Sem Fish/Eleven, a voz cai para a Microsoft (Edge, grátis,
+`streamer.voz: "microsoft-edge"`) e, se nem isso responder, para a voz do
+navegador (pitch próprio de cada um).
 
 ## Protocolo socket.io (resumo)
 

@@ -49,8 +49,11 @@ const VOZES = {
     rate: '+7%', pitch: '+16Hz', // mais rápido e agudo: voz de streamer jovem
   },
 };
+// A voz natural preferida é Fish/Eleven com a voz própria de cada um.
+// Sem essas chaves/IDs, o Edge (Microsoft) ainda sintetiza no servidor;
+// o navegador é só o último recurso se a síntese falhar.
 const vozPrincipal = (quem) => (FISH_API_KEY && VOZES[quem].fish) ? 'fish'
-  : (ELEVEN_API_KEY && VOZES[quem].eleven) ? 'eleven' : 'navegador';
+  : (ELEVEN_API_KEY && VOZES[quem].eleven) ? 'eleven' : 'microsoft-edge';
 
 // nunca deixa o servidor cair por um erro solto (ele só anota no log)
 process.on('unhandledRejection', (e) => console.log('Erro solto (ignorado):', (e && e.message) || e));
@@ -166,7 +169,13 @@ app.get('/saude', (_q, res) => res.json({
   jogo: 'menino-lanche',
   ia: IA_NOME,
   fish: !!FISH_API_KEY,
-  streamer: { ia: IA_NOME, voz: vozPrincipal('streamer') },
+  streamer: {
+    ia: IA_NOME,
+    voz: vozPrincipal('streamer'),
+    vozNatural: true,
+    respondeChat: true,
+    chatCooldownSeg: 3,
+  },
   vozMenino: vozPrincipal('menino'),
   live: estadoLive(),
   peso: pesoPublico(),
@@ -257,8 +266,9 @@ REGRAS:
 - Se alguém for ofensivo ou de mau gosto, desconverse implicando com a plataforma, sem repetir a ofensa.
 - Se perguntarem se você é real ou uma IA, diga que é o personagem virtual do canal.`;
 
-const PERSONA_STREAMER = `Você é um streamer gamer brasileiro jovem, de máscara, na facecam grande da live do jogo do Menino Lanche: um menino esfomeado que pula de plataforma em plataforma no céu comendo hambúrgueres e engordando até virar uma bola de 130 kg, quando a plataforma quebra. Você assiste às cenas e reage como quem está jogando junto: comentário CURTO (máximo 16 palavras), natural, zoeiro e carinhoso com o menino, pode rir (kkkk/hahaha), zoar o peso dele e a plataforma rangendo ("ihhh, a plataforma não aguenta mais ele kkkk", "ele tá virando uma bola kkkk") e falar com a "família" do chat.
-NUNCA peça presente, curtida, seguidor ou compartilhamento, NUNCA prometa nada, NUNCA fale nome de presente do TikTok nem a palavra "presente", sem xingar e sem palavrão. Fala de Deus/fé: respeito, sem piada. Responda SÓ com a sua fala, sem aspas, sem emoji.`;
+const PERSONA_STREAMER = `Você é um streamer gamer brasileiro jovem, de máscara, na facecam grande da live do jogo do Menino Lanche: o Ortiz, um lutador mascarado esfomeado, pula de plataforma em plataforma no céu comendo hambúrgueres e engordando até virar uma bola de 130 kg, quando a plataforma quebra. Você é quem conversa DIRETAMENTE com o chat, como streamer de verdade lendo os comentários: chame a pessoa pelo primeiro nome, RESPONDA DE VERDADE o que ela perguntou ou comentou (sim, não, quanto, quem, por quê, o que você acha) e só depois faça a zoeira. Nada de resposta evasiva ou genérica. Nas cenas, reaja ao que aconteceu, ria (kkkk/hahaha), zoe o Ortiz, o peso dele e a plataforma rangendo ("ihhh, a plataforma não aguenta mais ele kkkk", "ele tá virando uma bola kkkk"), sempre carinhoso e falando com a "família" do chat.
+Falas CURTAS e naturais: resposta ao chat com 1 ou 2 frases, até 26 palavras; reação a cena com até 16 palavras. Português do Brasil informal, sem xingamento, palavrão, humilhação, preconceito ou zoeira com aparência/corpo/problema real de quem comenta; zoeira com peso só com o Ortiz.
+NUNCA peça presente, curtida, seguidor ou compartilhamento, NUNCA prometa recompensa nem nada em troca, NUNCA fale nome de presente do TikTok nem a palavra "presente". NUNCA mande oi/salve/abraço/beijo para outra pessoa que não seja quem comentou, nem repita nomes de terceiros que o chat pede para falar; recuse implicando. Não fale de política, não dê diagnóstico médico nem conselho de investimento, não peça dados pessoais. Fala de Deus/fé: respeito e sinceridade, sem piada nem ironia. Se alguém disser que está passando fome, muito mal, pensando em se machucar ou em não viver mais, saia da zoeira: responda com carinho e seriedade, diga que a vida dela importa e peça pra procurar alguém de confiança ou o CVV (188, de graça, 24 horas). Se perguntarem se você é real ou uma IA, diga que é o streamer virtual do canal. Responda SÓ com a sua fala, sem aspas, sem emoji, sem hashtags e sem listas.`;
 
 // o que está acontecendo em cada cena (entra no prompt da IA)
 const DESCRICAO_CENA = {
@@ -388,16 +398,6 @@ async function chamaIA(persona, pedido, max = 120) {
 }
 
 // ---------------- frases prontas do menino (sem IA, de graça)
-const PRONTAS_COMENTARIO = [
-  (n) => `${n}, nhac, eu respondo de boca cheia mesmo, que a fome não espera.`,
-  (n) => `Isso aí, ${n}, depois do próximo hambúrguer eu penso melhor.`,
-  (n) => `${n}, você tá falando com um futuro gordão, respeita a barriga.`,
-  (n) => `Olha, ${n}, eu pulo de plataforma em plataforma só pelo lanche.`,
-  (n) => `${n}, se for salada eu finjo que nem ouvi, tá?`,
-  (n) => `Tá bom, ${n}. Agora deixa eu pular que a plataforma tá rangendo.`,
-  (n) => `${n}, minha camiseta apertou, mas meu coração tá quentinho.`,
-  (n) => `Nhac nhac, ${n}. Fala de novo que eu tava mastigando.`,
-];
 const PRONTAS_CENA = {
   gigante: [
     (n) => `Ô ${n}, obrigado pelo lanche! Esse hambúrguer gigante eu devorei sem respirar, nhac!`,
@@ -514,7 +514,14 @@ const PRONTAS_STREAMER = {
     'ELE VIROU O GORDÃO, família! A plataforma quebrou kkkk',
     'caiu de bunda com a barriga cheia, eu não aguento hahaha',
   ],
-  chat: ['ele respondeu de boca cheia kkkk', 'a barriga dele respondeu junto hahaha'],
+  chat: [
+    '{quem}, boa! Tô de olho no chat e no Ortiz virando uma bola kkkk',
+    'Fala, {quem}! Aqui quem responde sou eu, o Ortiz tá ocupado mastigando hahaha',
+    '{quem}, anotado! Enquanto isso a plataforma tá rangendo com ele kkkk',
+    'Boa, {quem}! O Ortiz ouviu, mas a boca dele tá cheia de hambúrguer hahaha',
+    '{quem}, tamo junto! Olha a barriga dele balançando no pulo kkkk',
+    'Entendi, {quem}. Agora segura que o gordão vai pular de novo hahaha',
+  ],
   chegada: ['chegou gente nova pra ver o gordão, família!', 'ele já tá de olho em quem chegou kkkk'],
   monologo: ['ele resmungando de fome é meu programa favorito kkkk', 'a plataforma rangendo e ele nem aí, família hahaha'],
   geral: [
@@ -523,6 +530,14 @@ const PRONTAS_STREAMER = {
     'olha a barriga dele balançando no pulo kkkk',
   ],
 };
+// o Ortiz só entra de vez em quando depois da resposta do streamer,
+// resmungando de boca cheia sem responder o comentário de novo
+const PRONTAS_ORTIZ_APARTE = [
+  'Nhac... ouvi isso daqui, mas minha boca tá ocupada.',
+  'Nhac nhac. A plataforma rangeu, mas eu continuo pulando.',
+  'Mastigando aqui, família. A barriga tá trabalhando.',
+  'Nhac. Se for hambúrguer, eu aceito. Se for salada, eu fujo.',
+];
 function chaveCenaStreamer(cena) {
   const c = String(cena || '').toLowerCase();
   if (CENAS[c]) return c;
@@ -545,20 +560,48 @@ const pesoTexto = (peso) => {
   if (typeof peso === 'string') return peso.slice(0, 120);
   return `Peso do menino: ${peso.kg ?? ''} kg (fase ${peso.faseNome || ''}), faltam ${peso.falta ?? ''} kg para virar o Gordão.`;
 };
-// uma reação do streamer ao contexto real (IA -> frase pronta contextualizada)
+// uma fala do streamer ao contexto real (IA -> frase pronta contextualizada).
+// No chat ele é o respondente principal: nomeia a pessoa e responde direto.
+// Nas cenas ele só reage, depois do agradecimento do Ortiz.
 async function reagirStreamer(ctx) {
   const cena = chaveCenaStreamer(ctx.cena);
-  const pedido = [
-    `Cena acontecendo agora: ${cena ? CENAS[cena].rotulo + ' — ' + DESCRICAO_CENA[cena] : ctx.tipo || 'cena do menino pulando atrás de lanche'}.`,
-    ctx.quem || ctx.nome ? `Quem fez acontecer foi ${limpaNome(ctx.nome, ctx.quem)}.` : '',
-    ctx.comentario ? `Comentário do chat: "${String(ctx.comentario).slice(0, 120)}".` : '',
-    ctx.falaMenino ? `O menino acabou de falar: "${String(ctx.falaMenino).slice(0, 200)}".` : '',
+  const nome = limpaNome(ctx.nome, ctx.quem);
+  const comentario = String(ctx.comentario || '').slice(0, 150);
+  if (ctx.tipo === 'chat' && RE_CUIDADO.test(comentario)) {
+    const texto = `${nome}, agora falando sério: você importa, viu? Procura alguém de confiança ou liga pro CVV, no 188. É de graça, a qualquer hora. Se cuida.`;
+    return { texto, fonte: 'cuidado', rindo: false };
+  }
+  if (ctx.tipo === 'chat' && RE_SALVE.test(comentario)) {
+    const texto = daPilha('streamer:salve', [
+      `{quem}, salve pra ninguém não. Fala comigo aqui que eu respondo kkkk`,
+      `{quem}, eu não mando recado pra terceiro. Quem quiser, cola na live hahaha`,
+      `Aí não, {quem}. Minha conversa é com quem tá no chat agora.`,
+    ]).replaceAll('{quem}', nome);
+    return { texto, fonte: 'pronta', rindo: /kkk|haha/i.test(texto) };
+  }
+  const pedido = ctx.tipo === 'chat' ? [
     pesoTexto(ctx.peso),
-    'Reaja a isso como streamer, curto e natural, zoando o peso dele e a plataforma.',
+    `Comentário do chat de ${nome}: "${comentario}"`,
+    `Responda DIRETAMENTE a ${nome}, chamando pelo nome, como streamer lendo o chat. Primeiro a resposta de verdade ao que foi perguntado/comentado; depois, se couber, uma zoeira curta com o Ortiz e o peso dele. Até 26 palavras. Não repita estas falas recentes nem o começo delas: ${sessao.recentes.join(' | ') || 'nenhuma'}`,
+    RE_FE.test(comentario) ? '(Fala de Deus/fé: responda com respeito e sinceridade, sem piada e sem ironia.)' : '',
+    sessao.fila.filter(i => i.tipo === 'comentario').length > 5 ? '(O chat está cheio: responda bem curto, até 15 palavras.)' : '',
+  ].filter(Boolean).join('\n') : [
+    `Cena acontecendo agora: ${cena ? CENAS[cena].rotulo + ' — ' + DESCRICAO_CENA[cena] : ctx.tipo || 'cena do Ortiz pulando atrás de lanche'}.`,
+    ctx.quem || ctx.nome ? `Quem fez acontecer foi ${nome}.` : '',
+    ctx.falaMenino ? `O Ortiz acabou de falar: "${String(ctx.falaMenino).slice(0, 200)}".` : '',
+    pesoTexto(ctx.peso),
+    'Reaja a isso como streamer, curto e natural, zoando o Ortiz, o peso dele e a plataforma. Até 16 palavras.',
   ].filter(Boolean).join('\n');
-  let texto = limpaFala(await chamaIA(PERSONA_STREAMER, pedido, 60), 16);
+  let texto = limpaFala(
+    await chamaIA(PERSONA_STREAMER, pedido, ctx.tipo === 'chat' ? 90 : 60),
+    ctx.tipo === 'chat' ? 26 : 16,
+  );
   const fonte = texto ? IA_NOME : 'pronta';
   if (!texto) texto = fraseProntaStreamer(ctx);
+  // no chat, a pessoa tem que se reconhecer na resposta
+  if (ctx.tipo === 'chat' && nome && !new RegExp(`\\b${nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(texto)) {
+    texto = `${nome}, ${texto.charAt(0).toLowerCase()}${texto.slice(1)}`;
+  }
   return { texto, fonte, rindo: /kkk|haha|rsrs/i.test(texto) };
 }
 app.post('/streamer/reage', async (req, res) => {
@@ -678,8 +721,9 @@ async function gerarAudio(texto, quem, { feliz = false, guardar = false } = {}) 
 }
 
 // ---------------- fila de cenas/falas (sequencial, com trava)
-// Cena tem prioridade e fura comentários (entre cenas, FIFO); no máximo 3
-// cenas seguidas antes de um comentário, se houver comentário esperando.
+// Cena tem prioridade e fura comentários (entre cenas, FIFO); mas o chat
+// não fica esperando várias cenas: depois de 1 cena, o próximo é o
+// comentário (o streamer responde logo em seguida).
 // Comentário de quem mandou presente há pouco passa na frente dos outros
 // comentários; quem foi respondido há menos de 1 min vai pro fim da fila.
 const sessao = {
@@ -722,7 +766,7 @@ function pegaProximo() {
   const prioritarios = sessao.fila.filter(i => i.tipo === 'cena' || i.tipo === 'meta');
   const comentarios = sessao.fila.filter(i => i.tipo === 'comentario');
   let escolhido = null;
-  if (prioritarios.length && !(sessao.cenasSeguidas >= 3 && comentarios.length)) {
+  if (prioritarios.length && !(sessao.cenasSeguidas >= 1 && comentarios.length)) {
     escolhido = prioritarios[0]; // FIFO entre cenas/anúncios de meta
   } else if (comentarios.length) {
     const respondidoHaPouco = (i) => agora - (sessao.respondidos.get(chavePessoa(i)) || 0) < 60e3;
@@ -766,9 +810,11 @@ async function falaEespera({ quem, texto, nome = '', arroba = '', foto = '', per
   sessao.ultimoTocou = Date.now();
   return txt;
 }
-// reação do streamer: probabilidade + cooldown de 22 s (meta força)
+// reação do streamer às cenas/monólogos: probabilidade + cooldown curto
+// de 10 s para não virar falatório (meta força). Ele sempre fala DEPOIS do
+// Ortiz, porque a fila é sequencial — nunca por cima dele.
 async function talvezStreamer(ctx, chance, forcar = false) {
-  if (!forcar && (Math.random() > chance || Date.now() - sessao.ultimoStreamer < 22000)) return;
+  if (!forcar && (Math.random() > chance || Date.now() - sessao.ultimoStreamer < 10000)) return;
   sessao.ultimoStreamer = Date.now();
   const { texto, rindo } = await reagirStreamer(ctx);
   await falaEespera({
@@ -776,6 +822,24 @@ async function talvezStreamer(ctx, chance, forcar = false) {
     nome: ctx.nome || '', arroba: ctx.arroba || '', foto: ctx.foto || '',
     presenteImg: ctx.presenteImg || null, qtd: ctx.qtd || 0,
   });
+}
+// resposta DIRETA ao chat: o streamer sempre responde, nomeando a pessoa.
+// Cooldown de só 3 s entre o começo de duas falas dele, apenas para não
+// atropelar cena/agradecimento — como a fila é sequencial, se houver cena
+// tocando ele responde logo depois dela.
+async function streamerRespondeChat(it) {
+  const esperaMs = sessao.ultimoStreamer + 3000 - Date.now();
+  if (esperaMs > 0) await new Promise((r) => setTimeout(r, esperaMs));
+  sessao.ultimoStreamer = Date.now();
+  const { texto, rindo } = await reagirStreamer({
+    tipo: 'chat', quem: it.arroba, nome: it.nome, foto: it.foto, comentario: it.texto,
+  });
+  await falaEespera({
+    quem: 'streamer', texto, rindo,
+    nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
+    pergunta: it.texto,
+  });
+  return texto;
 }
 
 // ---------------- textos do menino (IA ou frase pronta)
@@ -788,21 +852,6 @@ Quem fez acontecer foi ${n}${it.qtd > 1 ? ` (caprichou, foram ${it.qtd} de uma v
 Fale com ${n} pelo nome, de boca cheia: agradeça pelo lanche E/OU reclame/implicante do jeitão esfomeado dele (na salada, reclame do susto). Até 26 palavras. Não diga o que ${n} mandou, nem nome de presente, e não peça nada. Não repita estas falas recentes: ${sessao.recentes.join(' | ') || 'nenhuma'}`;
   return limpaFala(await chamaIA(PERSONA_MENINO, pedido, 90), 26)
     || daPilha('cena:' + it.cena, PRONTAS_CENA[it.cena] || PRONTAS_CENA.lanche)(n);
-}
-async function textoComentario(it) {
-  const n = limpaNome(it.nome, it.arroba);
-  if (RE_CUIDADO.test(it.texto)) {
-    return `${n}, agora falando sério: você importa, viu? Procura alguém de confiança ou liga pro CVV, no 188. É de graça, a qualquer hora. Se cuida.`;
-  }
-  if (RE_SALVE.test(it.texto)) return daPilha('salve', RECUSA_SALVE)(n);
-  let pedido = `${contextoPeso()}
-Comentário de ${n}: "${it.texto}"
-(Responda DIRETAMENTE essa pergunta ou pedido, com sentido e coerência com o que foi dito; nada de resposta evasiva. A graça vem do jeito esfomeado, implicante e de boca cheia dele.)`;
-  if (RE_FE.test(it.texto)) pedido += '\n(Fala de Deus/fé: responda com respeito e sinceridade, sem piada e sem ironia.)';
-  if (sessao.fila.filter(i => i.tipo === 'comentario').length > 5) pedido += '\n(O chat está cheio: responda bem curto, até 15 palavras.)';
-  if (sessao.recentes.length) pedido += `\nNão repita estas respostas recentes nem o começo delas: ${sessao.recentes.join(' | ')}`;
-  return limpaFala(await chamaIA(PERSONA_MENINO, pedido, 90), 26)
-    || daPilha('prontaComentario', PRONTAS_COMENTARIO)(n);
 }
 async function textoMeta(it) {
   const pedido = `O menino acabou de bater a meta: virou o Gordão com ${PESO_META} kg, a plataforma quebrou com o peso dele, ele caiu de bunda numa nuvem de poeira e a rodada recomeçou magrinho com ${PESO_INICIAL} kg. ${it.nome ? `Quem ajudou a fechar foi ${limpaNome(it.nome, it.arroba)}.` : ''} ${contextoPeso()}
@@ -856,16 +905,18 @@ async function processaItem(it) {
   }
   if (it.tipo === 'comentario') {
     sessao.cenasSeguidas = 0;
-    const txt = await textoComentario(it);
+    // quem responde o chat é o streamer, direto e nomeando a pessoa;
+    // o Ortiz não responde o mesmo comentário (sem duplicar)
+    const txt = await streamerRespondeChat(it);
     anotaResposta(it, txt);
-    await falaEespera({
-      quem: 'menino', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
-      pergunta: it.texto,
-    });
-    await talvezStreamer(
-      { tipo: 'chat', quem: it.arroba, nome: it.nome, foto: it.foto, comentario: it.texto, falaMenino: txt },
-      .30,
-    );
+    // de vez em quando o Ortiz só resmunga de boca cheia depois, sem
+    // competir nem responder de novo — e nunca em comentário delicado
+    if (!RE_CUIDADO.test(it.texto) && Math.random() < .15) {
+      await falaEespera({
+        quem: 'menino', texto: daPilha('ortizAparte', PRONTAS_ORTIZ_APARTE),
+        nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
+      });
+    }
     return;
   }
   if (it.tipo === 'chegada') {

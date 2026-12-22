@@ -1362,7 +1362,15 @@ async function tocaFala(f) {
   } else {
     streamerFalando = true;
     const el = $('streamer-fala');
-    el.textContent = texto;
+    el.textContent = '';
+    if (f.pergunta) { // ele está lendo o chat: mostra quem perguntou e o quê
+      const perg = document.createElement('span');
+      perg.className = 'st-pergunta';
+      const arroba = (f.arroba || f.nome || '').replace(/^@/, '');
+      perg.textContent = `💬 ${arroba ? '@' + arroba + ': ' : ''}“${f.pergunta}”`;
+      el.appendChild(perg);
+    }
+    el.appendChild(document.createTextNode(texto));
     el.classList.add('mostra');
     $('facecam').classList.add('falando');
     $('facecam').classList.toggle('rindo', !!f.rindo);
