@@ -197,7 +197,7 @@ app.get('/presentes-mapa.js', (_q, res) => {
 });
 app.use(express.static(path.join(aqui, 'public'), {
   maxAge: '1h',
-  setHeaders: (res, arq) => { if (/\.(html|js)$/.test(arq)) res.setHeader('Cache-Control', 'no-cache'); },
+  setHeaders: (res, arq) => { if (/\.(html|js|b64)$/.test(arq)) res.setHeader('Cache-Control', 'no-cache'); },
 }));
 
 // ---------------- áudios gerados (10 min) e fotos de perfil (proxy)

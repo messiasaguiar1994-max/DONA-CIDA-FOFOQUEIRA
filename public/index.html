@@ -17,7 +17,7 @@
   .contorno { text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000; }
 
   /* ---------- facecam grande do streamer (parte de cima) ---------- */
-  /* foto real do streamer mascarado (public/streamer.b64) com movimentos
+  /* foto real do streamer mascarado (public/streamer-v3.b64) com movimentos
      de webcam: respiração, pescoço, piscar, rir e falar */
   #facecam { position: relative; overflow: hidden; z-index: 6; container-type: size;
     background: linear-gradient(180deg, #2b2f4a 0%, #171a2e 100%);
@@ -238,6 +238,6 @@
 </div>
 
 <script src="/socket.io/socket.io.js" onerror="window.io=undefined"></script>
-<script src="jogo.bundle.js"></script>
+<script src="jogo.bundle.js?v=3"></script>
 </body>
 </html>

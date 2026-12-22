@@ -2133,8 +2133,8 @@ function animaPecinhas(t, dt) {
 }
 
 // ---------------------------------------------------------------- facecam viva
-// fotos alinhadas do streamer (public/streamer.b64 olhos abertos olhando
-// p/ o jogo + streamer-fechado.b64 olhos fechados; JPEG em base64 porque
+// fotos alinhadas do streamer (public/streamer-v3.b64 olhos abertos olhando
+// p/ o jogo + streamer-fechado-v3.b64 olhos fechados; JPEG em base64 porque
 // o push do GitHub só aceita texto); se falhar, fundo simples sem quebrar
 (async () => {
   const fc = $('facecam'), img = $('st-foto'), imgFechado = $('st-foto-fechado');
@@ -2145,9 +2145,9 @@ function animaPecinhas(t, dt) {
     await el.decode();
   };
   try {
-    await carrega('streamer.b64', img);
+    await carrega('streamer-v3.b64?v=3', img);
     console.log('[menino-lanche] foto do streamer carregada');
-    carrega('streamer-fechado.b64', imgFechado).catch((e) =>
+    carrega('streamer-fechado-v3.b64?v=3', imgFechado).catch((e) =>
       console.warn('[menino-lanche] foto de olhos fechados nao carregou:', e && e.message));
   } catch (e) {
     console.warn('[menino-lanche] foto do streamer nao carregou:', e && e.message);
