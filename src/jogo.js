@@ -1366,6 +1366,11 @@ async function tocaFala(f) {
     el.classList.add('mostra');
     $('facecam').classList.add('falando');
     $('facecam').classList.toggle('rindo', !!f.rindo);
+    if (f.rindo) { // ri de olhos fechados por um instante
+      const fc = $('facecam');
+      fc.classList.add('olhos-fechados');
+      setTimeout(() => fc.classList.remove('olhos-fechados'), 550);
+    }
     if (f.rindo) {
       somRisada();
       // o menino ri junto da zoeira do streamer
@@ -2128,35 +2133,42 @@ function animaPecinhas(t, dt) {
 }
 
 // ---------------------------------------------------------------- facecam viva
-// foto real do streamer (public/streamer.b64, JPEG em base64 porque o
-// push do GitHub só aceita texto); se falhar, fundo simples sem quebrar
+// fotos alinhadas do streamer (public/streamer.b64 olhos abertos olhando
+// p/ o jogo + streamer-fechado.b64 olhos fechados; JPEG em base64 porque
+// o push do GitHub só aceita texto); se falhar, fundo simples sem quebrar
 (async () => {
-  const fc = $('facecam'), img = $('st-foto');
-  try {
-    const r = await fetch('streamer.b64');
+  const fc = $('facecam'), img = $('st-foto'), imgFechado = $('st-foto-fechado');
+  const carrega = async (arquivo, el) => {
+    const r = await fetch(arquivo);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const texto = (await r.text()).replace(/\s+/g, '');
-    img.src = `data:image/jpeg;base64,${texto}`;
-    await img.decode();
+    el.src = `data:image/jpeg;base64,${(await r.text()).replace(/\s+/g, '')}`;
+    await el.decode();
+  };
+  try {
+    await carrega('streamer.b64', img);
     console.log('[menino-lanche] foto do streamer carregada');
+    carrega('streamer-fechado.b64', imgFechado).catch((e) =>
+      console.warn('[menino-lanche] foto de olhos fechados nao carregou:', e && e.message));
   } catch (e) {
     console.warn('[menino-lanche] foto do streamer nao carregou:', e && e.message);
     fc.classList.add('sem-foto');
     if (img) img.remove();
+    if (imgFechado) imgFechado.remove();
   }
 })();
-// piscar natural a cada 2,5-5 s (pálpebras sobre os olhos da foto)
+// piscar natural a cada 2,5-5 s: crossfade rápido p/ a foto de olhos
+// fechados (mesmo enquadramento, só os olhos mudam)
 (function pisca() {
   setTimeout(() => {
     const fc = $('facecam');
-    if (!fc.classList.contains('rindo')) {
+    if (!fc.classList.contains('rindo') && !fc.classList.contains('olhos-fechados')) {
       fc.classList.add('piscando');
-      setTimeout(() => fc.classList.remove('piscando'), 130);
+      setTimeout(() => fc.classList.remove('piscando'), 150);
       if (Math.random() < .18) { // piscada dupla ocasional
         setTimeout(() => {
           fc.classList.add('piscando');
-          setTimeout(() => fc.classList.remove('piscando'), 130);
-        }, 260);
+          setTimeout(() => fc.classList.remove('piscando'), 150);
+        }, 290);
       }
     }
     pisca();

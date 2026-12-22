@@ -26,52 +26,38 @@
   #facecam.sem-foto::after { content: '🎮 streamer'; position: absolute; inset: 0;
     display: flex; align-items: center; justify-content: center;
     color: #bfe9ff; font: 900 calc(var(--u) * 6) Arial; }
-  /* moldura com a proporção exata da foto (1681x936): cobre a área como
-     object-fit cover, mas as pálpebras acompanham o corte em % */
-  #st-centro { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    perspective: 900px; } /* leve 3D p/ ele parecer inclinado olhando o jogo */
-  #st-moldura { position: relative; flex: none; aspect-ratio: 1681 / 936;
-    width: max(100cqw, calc(100cqh * 1.796));
-    transform-origin: 51% 74%; /* base do pescoço */
+  /* duas fotos alinhadas do mesmo enquadramento (olhos abertos olhando
+     p/ o jogo + olhos fechados): a piscada é crossfade entre elas */
+  #st-centro { position: absolute; inset: 0; }
+  #st-moldura { position: absolute; inset: 0;
+    transform-origin: 50% 88%; /* base do pescoço */
     animation: st-respira 3.4s ease-in-out infinite; will-change: transform; }
-  #st-foto { position: absolute; inset: 0; width: 100%; height: 100%;
-    object-fit: cover; display: block; }
-  /* pálpebras sobre os olhos da foto (calibradas: olhos em ~45%/57% x, 38,5% y) */
-  .st-palpebra { position: absolute; top: 35.6%; width: 5.0%; height: 4.0%;
-    border-radius: 50% 50% 46% 46%;
-    background: linear-gradient(180deg, #c98d5f 0%, #dfa87b 55%, #d29a6e 100%);
-    border-bottom: .22cqh solid rgba(90,50,30,.5);
-    transform: scaleY(.20); transform-origin: 50% 0%; /* repouso: olhar baixo, pálpebras descidas */
-    transition: transform .07s ease-in; pointer-events: none; }
-  #st-palpebra-e { left: 42.35%; }
-  #st-palpebra-d { left: 54.85%; }
-  #facecam.piscando .st-palpebra { transform: scaleY(1); }
-  /* sorrir/rir: olhos apertam */
-  #facecam.rindo .st-palpebra { transform: scaleY(.55); }
-  /* movimentos do pescoço/cabeça sobre a foto */
+  .st-foto { position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: 50% 17%; display: block; }
+  #st-foto-fechado { opacity: 0; transition: opacity .09s ease-in-out; }
+  #facecam.piscando #st-foto-fechado, #facecam.olhos-fechados #st-foto-fechado { opacity: 1; }
+  /* movimentos leves de pescoço/cabeça sobre as fotos */
   #facecam.olha-esq #st-moldura { animation: st-respira 3.4s ease-in-out infinite, st-olha-esq 1.6s ease-in-out; }
   #facecam.olha-dir #st-moldura { animation: st-respira 3.4s ease-in-out infinite, st-olha-dir 1.6s ease-in-out; }
   #facecam.acena #st-moldura { animation: st-acena .5s ease-in-out 3; }
   #facecam.acenando #st-moldura { animation: st-acena .45s ease-in-out 4; }
   #facecam.falando #st-moldura { animation: st-fala .42s ease-in-out infinite alternate; }
   #facecam.rindo #st-moldura { animation: st-ri .15s ease-in-out infinite; }
-  /* base de todos os movimentos: cabeça inclinada p/ frente/baixo
-     (rotateX a partir da base do pescoço) e moldura descida, como
-     quem olha para o jogo na parte de baixo da tela */
-  @keyframes st-respira { 0%,100% { transform: translateY(1.6%) scale(1.015) rotateX(-6deg); }
-    50% { transform: translateY(1.15%) scale(1.023) rotateX(-6.6deg); } }
+  @keyframes st-respira { 0%,100% { transform: translateY(.35%) scale(1.018); }
+    50% { transform: translateY(-.15%) scale(1.026); } }
   @keyframes st-olha-esq { 0%,100% { rotate: 0deg; translate: 0 0; }
-    25%,75% { rotate: -1.7deg; translate: -1.1% .25%; } }
+    25%,75% { rotate: -1.4deg; translate: -.9% .2%; } }
   @keyframes st-olha-dir { 0%,100% { rotate: 0deg; translate: 0 0; }
-    25%,75% { rotate: 1.7deg; translate: 1.1% .25%; } }
-  @keyframes st-acena { 0%,100% { transform: translateY(1.6%) scale(1.018) rotateX(-6deg) rotate(0deg); }
-    50% { transform: translateY(2.3%) scale(1.018) rotateX(-8deg) rotate(.8deg); } }
-  @keyframes st-fala { from { transform: translateY(1.6%) scale(1.018) rotateX(-6deg) rotate(-.55deg); }
-    to { transform: translateY(2.15%) scale(1.021) rotateX(-7.2deg) rotate(.55deg); } }
-  @keyframes st-ri { 0%,100% { transform: translate(0,1%) scale(1.023) rotateX(-5deg) rotate(-1.1deg); }
-    25% { transform: translate(-.35%,.45%) scale(1.023) rotateX(-4.4deg) rotate(-1.7deg); }
-    50% { transform: translate(.3%,.85%) scale(1.023) rotateX(-5.4deg) rotate(-.5deg); }
-    75% { transform: translate(-.25%,.3%) scale(1.023) rotateX(-4.2deg) rotate(-1.5deg); } }
+    25%,75% { rotate: 1.4deg; translate: .9% .2%; } }
+  @keyframes st-acena { 0%,100% { transform: translateY(.3%) scale(1.02) rotate(0deg); }
+    50% { transform: translateY(1.1%) scale(1.02) rotate(.7deg); } }
+  @keyframes st-fala { from { transform: translateY(.3%) scale(1.02) rotate(-.5deg); }
+    to { transform: translateY(.85%) scale(1.023) rotate(.5deg); } }
+  /* rindo: levanta um pouco a cabeça e treme, de olhos fechados */
+  @keyframes st-ri { 0%,100% { transform: translate(0,-.7%) scale(1.026) rotate(-1deg); }
+    25% { transform: translate(-.3%,-1.15%) scale(1.026) rotate(-1.6deg); }
+    50% { transform: translate(.25%,-.85%) scale(1.026) rotate(-.4deg); }
+    75% { transform: translate(-.2%,-1.25%) scale(1.026) rotate(-1.4deg); } }
   #streamer-fala { position: absolute; left: calc(var(--u) * 2.4); bottom: calc(var(--u) * 2); z-index: 4;
     max-width: 72%; background: #eaf6ff; border: calc(var(--u) * .55) solid #37c3ff; border-radius: calc(var(--u) * 2.6);
     padding: calc(var(--u) * 1.4) calc(var(--u) * 2.2); color: #12263a; font: 800 calc(var(--u) * 4.1) Arial; line-height: 1.25;
@@ -200,14 +186,14 @@
 <body>
 <div id="palco">
 
-  <!-- facecam grande: foto do streamer mascarado com movimentos de webcam.
-       O selo AO VIVO e a plaquinha "streamer" já vêm na imagem. -->
+  <!-- facecam grande: fotos alinhadas do streamer (olhos abertos olhando
+       para o jogo + olhos fechados p/ piscar), com movimentos de webcam.
+       O selo AO VIVO já vem na imagem. -->
   <div id="facecam">
     <div id="st-centro">
       <div id="st-moldura">
-        <img id="st-foto" alt="streamer de máscara">
-        <div class="st-palpebra" id="st-palpebra-e"></div>
-        <div class="st-palpebra" id="st-palpebra-d"></div>
+        <img class="st-foto" id="st-foto" alt="streamer de máscara olhando para o jogo">
+        <img class="st-foto" id="st-foto-fechado" alt="" aria-hidden="true">
       </div>
     </div>
     <div id="streamer-fala"></div>
