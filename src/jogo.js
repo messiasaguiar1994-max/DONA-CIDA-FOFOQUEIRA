@@ -107,11 +107,16 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 container.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xa8d4f0, 30, 85);
-const camera = new THREE.PerspectiveCamera(55, .75, .1, 300);
+const camera = new THREE.PerspectiveCamera(50, .75, .1, 300);
+camera.userData.dist = 9.6;
 function redimensiona() {
   const w = container.clientWidth || innerWidth, h = container.clientHeight || innerHeight;
   renderer.setSize(w, h);
   camera.aspect = w / h;
+  // largura visível alvo ~7,6 unid.: plataforma dele + a próxima, sem
+  // afastar demais em tela estreita (área do jogo ~0,84 de aspecto)
+  camera.userData.dist = Math.min(12.5, Math.max(8.4,
+    7.6 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)));
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', redimensiona);
@@ -438,7 +443,7 @@ function decoracao() {
   const g = new THREE.Group();
   const tipo = Math.random();
   if (tipo < .34) {
-    g.add(arvorePecinha(rnd(.8, 1.25)));
+    g.add(arvorePecinha(rnd(.5, .75)));
   } else if (tipo < .58) { // arbusto com flores
     for (let i = 0; i < 3; i++) g.add(bola(rnd(.24, .38), sorteia([0x58b83e, 0x3f9430, 0x7be04a]), rnd(-.3, .3), .24, rnd(-.2, .2)));
     for (let i = 0; i < 5; i++) g.add(bola(.055, sorteia([0xff8fab, 0xffd66b, 0xffffff]), rnd(-.45, .45), rnd(.35, .55), rnd(.15, .4)));
@@ -484,8 +489,8 @@ function criaPlataforma(x) {
   const nDecor = 1 + Math.floor(Math.random() * 2);
   for (let i = 0; i < nDecor; i++) {
     const d = decoracao();
-    const a = rnd(0, Math.PI * 2);
-    d.position.set(Math.cos(a) * raio * .68, 0, Math.sin(a) * raio * .68 - .25);
+    const a = rnd(Math.PI * 1.08, Math.PI * 1.92); // arco de trás: nunca na frente dele
+    d.position.set(Math.cos(a) * raio * .7, 0, Math.sin(a) * raio * .7 - .2);
     decor.add(d);
   }
   g.add(decor);
@@ -515,7 +520,7 @@ function posicionaPlataforma(plat, x) {
   plat.g.position.set(x, Math.sin(x * .32) * .55 + rnd(-.25, .45), rnd(-.55, .55));
   plat.baseY = plat.g.position.y;
   plat.afunda = 0; plat.afundaVel = 0; plat.quebrada = 0;
-  plat.g.rotation.set(0, rnd(0, Math.PI * 2), 0);
+  plat.g.rotation.set(0, 0, 0); // sem girar: decoração fica atrás, comida na frente
   plat.g.scale.setScalar(1);
   plat.decor.visible = true;
   sorteiaComida(plat);
@@ -523,7 +528,7 @@ function posicionaPlataforma(plat, x) {
 for (let i = 0; i < 14; i++) {
   const p = criaPlataforma(proxX);
   posicionaPlataforma(p, proxX);
-  if (i === 0) { p.g.position.y = 0; p.baseY = 0; sorteiaComida(p, null); p.comida = null; }
+  if (i === 0) { p.g.position.y = 0; p.baseY = 0; p.g.position.z = 0; sorteiaComida(p, null); p.comida = null; p.decor.visible = false; }
   if (i === 1) sorteiaComida(p, 'burger');
   proxX += ESPACO + rnd(-.3, .5);
 }
@@ -895,7 +900,12 @@ async function carregaArvoreGLB() {
   const g = await carregaGLB64('arvore_1');
   if (!g) return;
   arvoresPecinhas.forEach((arv) => {
-    const modelo = normalizaGLB(cloneSkinned(g.scene), rnd(1.45, 1.85));
+    const dentro = cloneSkinned(g.scene); // já vem em pé (altura ~6,9 unid.)
+    const embrulho = new THREE.Group(); embrulho.add(dentro);
+    const modelo = normalizaGLB(embrulho, rnd(.95, 1.2));
+    const caixaArv = new THREE.Box3().setFromObject(modelo);
+    const centroArv = new THREE.Vector3(); caixaArv.getCenter(centroArv);
+    modelo.position.x -= centroArv.x; modelo.position.z -= centroArv.z;
     modelo.rotation.y = rnd(0, Math.PI * 2);
     modelo.traverse((o) => {
       if (o.isMesh && o.material && o.material.color) {
@@ -1087,7 +1097,9 @@ function mostraStatus(texto, ok = true, segurar = 4200) {
     const b = document.createElement('b');
     b.textContent = `${c.kg > 0 ? '+' : ''}${c.kg} kg`;
     if (c.kg < 0) b.className = 'neg';
-    const em = document.createElement('em'); em.textContent = ` ${c.rotulo || c.chave}`;
+    const em = document.createElement('em');
+    em.textContent = { gigante: 'hambúrguer', chuva: 'batata frita', trampolim: 'trampolim',
+      salada: 'salada', combo: 'combo', rei: 'Rei', lanche: 'lanche' }[c.chave] || c.rotulo || c.chave;
     txt.append(b, em); lin.append(ic, txt); card.appendChild(lin);
   }
 }
@@ -1099,10 +1111,10 @@ function atualizaBalanca(peso) {
   const falta = Math.max(0, Math.round(peso.falta != null ? peso.falta : PESO_META - peso.kg));
   const faseNome = peso.faseNome || FASES_PESO[faseDoPeso(peso.kg)].nome;
   $('peso-falta').textContent = falta > 0
-    ? `Ele está com ${kg} kg (${faseNome})`
+    ? `🍔 ${kg} kg · ${faseNome}`
     : `ELE VIROU O GORDÃO! 🎉`;
   $('peso-kg').textContent = falta > 0
-    ? `Falta ${falta} kg para virar o Gordão · rodada ${peso.rodada || 1}`
+    ? `Falta ${falta} kg pro Gordão`
     : `${kg} kg de pura felicidade!`;
   $('peso-barra').style.width = clamp((peso.kg - PESO_INICIAL) / (PESO_META - PESO_INICIAL) * 100, 0, 100) + '%';
 }
@@ -1996,18 +2008,23 @@ function emiteTeste(evento, dados) {
   else mostraStatus('Teste só funciona conectado ao servidor', false, 5000);
 }
 if (PARAM.teste) {
+  document.body.classList.add('modo-teste');
   const painel = document.createElement('div');
   painel.id = 'testes';
+  const linhaCenas = document.createElement('div'); linhaCenas.className = 'linha';
+  const linhaAcoes = document.createElement('div'); linhaAcoes.className = 'linha';
   CENAS_ORD.forEach((c, i) => {
     const b = document.createElement('button');
-    b.textContent = `${i + 1} ${c.icone || '🍔'} ${c.rotulo || c.chave}`;
+    b.textContent = `${i + 1}${c.icone || '🍔'}`;
+    b.title = c.rotulo || c.chave;
+    b.style.flex = '1 1 0';
     b.onclick = () => emiteTeste('testeCena', { cena: c.chave });
-    painel.appendChild(b);
+    linhaCenas.appendChild(b);
   });
   const input = document.createElement('input');
-  input.placeholder = 'Comentário simulado… (Enter)';
+  input.placeholder = 'Comentário… (Enter)';
   const btnComentario = document.createElement('button');
-  btnComentario.textContent = '💬 Enviar';
+  btnComentario.textContent = '💬'; btnComentario.title = 'Enviar comentário';
   const enviaComentario = () => {
     const texto = input.value.trim();
     if (!texto) return;
@@ -2017,12 +2034,13 @@ if (PARAM.teste) {
   btnComentario.onclick = enviaComentario;
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') enviaComentario(); });
   const btnPeso = document.createElement('button');
-  btnPeso.textContent = '⚖️ +10 kg';
+  btnPeso.textContent = '+10 kg';
   btnPeso.onclick = () => emiteTeste('testePeso', { kg: 10 });
   const btnReset = document.createElement('button');
-  btnReset.textContent = '↺ Reset peso';
+  btnReset.textContent = '↺'; btnReset.title = 'Reset peso';
   btnReset.onclick = () => emiteTeste('testeResetPeso', {});
-  painel.append(input, btnComentario, btnPeso, btnReset);
+  linhaAcoes.append(input, btnComentario, btnPeso, btnReset);
+  painel.append(linhaCenas, linhaAcoes);
   $('jogo').appendChild(painel);
   addEventListener('keydown', (e) => {
     if (e.target && e.target.tagName === 'INPUT') return;
@@ -2049,7 +2067,7 @@ redimensiona();
 // ---------------------------------------------------------------- laço principal
 const relogio = new THREE.Clock();
 let tGlobal = 0, proxPassarinho = 6;
-const camAlvo = new THREE.Vector3(1, 1.6, 0);
+const camAlvo = new THREE.Vector3(1.15, 1.35, 0); // já enquadrado no menino
 function anima() {
   requestAnimationFrame(anima);
   const dt = Math.min(relogio.getDelta(), .05);
@@ -2171,10 +2189,10 @@ function anima() {
 
   // câmera de lado/frente levemente inclinada, acompanhando o menino
   const alvoX = menino.pos.x + 1.15;
-  const alvoY = clamp(menino.pos.y, -2.6, 3.2) + 1.55;
+  const alvoY = clamp(menino.pos.y, -2.6, 3.2) + 1.35;
   camAlvo.x = lerp(camAlvo.x, alvoX, Math.min(1, dt * 3.2));
   camAlvo.y = lerp(camAlvo.y, alvoY, Math.min(1, dt * 2.6));
-  camera.position.set(camAlvo.x - .7, camAlvo.y + 1.5, 11.2);
+  camera.position.set(camAlvo.x - .6, camAlvo.y + 1.15, camera.userData.dist);
   camera.lookAt(camAlvo.x, camAlvo.y, 0);
 
   renderer.render(scene, camera);
