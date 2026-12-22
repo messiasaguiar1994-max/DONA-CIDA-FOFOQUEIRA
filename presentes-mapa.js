@@ -1,33 +1,38 @@
-// Mapa compartilhado (servidor + cliente) do jogo "Dona Cida Fofoqueira":
-// qual presente do TikTok dispara qual cena do condomínio, quantos pontos
-// cada cena soma na meta da reforma e quais são as fases da meta.
-// Módulo ESM puro (sem dependências): o servidor importa direto e o cliente
-// importa no bundle (ou via GET /presentes-mapa.js).
+// Mapa compartilhado (servidor + cliente) do jogo "Menino Lanche":
+// qual presente do TikTok dispara qual cena, quantos kg cada cena soma
+// (ou tira) no peso do menino e quais são as fases do peso até a meta.
+// Módulo ESM puro (sem dependências): o servidor importa direto e o
+// cliente importa no bundle (ou via GET /presentes-mapa.js).
 
-// Cenas do jogo. `pontos` = pontos que UMA unidade do presente soma na meta.
-// `rotulo` = nome curto da cena (cardápio na tela, prompts da IA).
+// Cenas do jogo. `kg` = quilos que UMA unidade do presente soma no peso
+// (negativo = ele emagrece). `rotulo` = nome curto da cena (cardápio na
+// tela e prompts da IA). Ninguém FALA nome de presente: só a cena.
 export const CENAS = {
-  interfone: { pontos: 5, rotulo: 'interfone', icone: '🔔' },
-  elevador: { pontos: 25, rotulo: 'elevador', icone: '🛗' },
-  cachorro: { pontos: 50, rotulo: 'cachorro no pátio', icone: '🐶' },
-  vazamento: { pontos: 150, rotulo: 'vazamento', icone: '💦' },
-  churrasco: { pontos: 495, rotulo: 'churrasco do vizinho', icone: '🍖' },
-  festa: { pontos: 1000, rotulo: 'festa no salão', icone: '🎉' },
-  encomenda: { pontos: 10, rotulo: 'encomenda', icone: '📦' },
+  gigante:  { kg: 2,  rotulo: 'hambúrguer gigante', icone: '🍔' },
+  chuva:    { kg: 5,  rotulo: 'chuva de batata frita', icone: '🍟' },
+  trampolim:{ kg: 8,  rotulo: 'trampolim maluco', icone: '🤸' },
+  salada:   { kg: -1, rotulo: 'salada gigante', icone: '🥗' },
+  combo:    { kg: 20, rotulo: 'combo família', icone: '🍽️' },
+  rei:      { kg: 40, rotulo: 'Hambúrguer Rei', icone: '👑' },
+  lanche:   { kg: 1,  rotulo: 'lanche surpresa', icone: '🥪' },
 };
 
-// Fases da meta coletiva da reforma do prédio, na ordem.
-// `alvo` é o alvo DA FASE (os pontos zeram quando a fase é batida e o
-// excedente carrega para a próxima). Depois da última fase, o ciclo
-// recomeça da primeira com os alvos 50% maiores a cada ciclo completo
-// (ciclo 1: x1,5; ciclo 2: x2,25; e assim por diante) — ver server.js.
-export const FASES_REFORMA = [
-  { nome: 'reformar a portaria', alvo: 1000 },
-  { nome: 'pintar a fachada', alvo: 2500 },
-  { nome: 'trocar o elevador', alvo: 4000 },
-  { nome: 'fazer a piscina', alvo: 6000 },
-  { nome: 'reformar o salão de festas', alvo: 8000 },
+// Peso do menino: começa magrinho, a meta é virar o Gordão (bola).
+// Ao bater a meta, festa + plataforma quebra + nova rodada do zero.
+export const PESO_INICIAL = 40;
+export const PESO_META = 130;
+export const FASES_PESO = [
+  { nome: 'magrinho',     min: 40,  corCamiseta: '#22c55e', corShort: '#2563eb' },
+  { nome: 'barriguinha',  min: 55,  corCamiseta: '#f59e0b', corShort: '#7c3aed' },
+  { nome: 'gordinho',     min: 75,  corCamiseta: '#ef4444', corShort: '#0ea5e9' },
+  { nome: 'gordão',       min: 100, corCamiseta: '#ec4899', corShort: '#16a34a' },
+  { nome: 'bola',         min: 130, corCamiseta: '#a855f7', corShort: '#f97316' },
 ];
+export function faseDoPeso(kg) {
+  let idx = 0;
+  for (let i = 0; i < FASES_PESO.length; i++) if (kg >= FASES_PESO[i].min) idx = i;
+  return idx;
+}
 
 const normaliza = (s) => String(s || '')
   .toLowerCase()
@@ -35,29 +40,28 @@ const normaliza = (s) => String(s || '')
   .replace(/[̀-ͯ]/g, '')
   .trim();
 
-// Presente conhecido -> cena dele. Qualquer outro presente vira 'encomenda'
-// (a Cida recebe uma encomenda na portaria), para nenhum agrado passar em branco.
+// Presente conhecido -> cena dele. Qualquer outro presente vira 'lanche'
+// (um lanche surpresa cai na plataforma), para nenhum agrado passar em branco.
 export function cenaDoPresente(giftName) {
   const n = normaliza(giftName);
-  if (/\b(rosa|rose)\b/.test(n)) return 'interfone';
-  if (/finger heart/.test(n)) return 'elevador';
-  if (/tiny dino|mini dino/.test(n)) return 'cachorro';
-  if (/slow motion|caracol|snail/.test(n)) return 'vazamento';
-  if (/capivara|capybara|capy/.test(n)) return 'churrasco';
-  if (/chapeu e bigode|hat and mustache|mustache/.test(n)) return 'festa';
-  return 'encomenda';
+  if (/\b(rosa|rose)\b/.test(n)) return 'gigante';
+  if (/finger heart/.test(n)) return 'chuva';
+  if (/tiny dino|mini dino/.test(n)) return 'trampolim';
+  if (/slow motion|caracol|snail/.test(n)) return 'salada';
+  if (/capivara|capybara|capy/.test(n)) return 'combo';
+  if (/chapeu e bigode|hat and mustache|mustache/.test(n)) return 'rei';
+  return 'lanche';
 }
 
-// Pontos que o presente soma na meta.
-// - Conhecido: pontos fixos da cena x quantidade (a sequência/streak já vem
+// Kg que o presente soma no peso.
+// - Conhecido: kg fixos da cena x quantidade (a sequência/streak já vem
 //   somada em `qtd` pelo servidor).
-// - Desconhecido (cena 'encomenda'): proporcional às moedas do presente,
-//   no mínimo 5 e no máximo 2500 por unidade, x quantidade. O teto evita
-//   que um presente caríssimo sozinho pule várias fases da reforma.
-export function pontosDoPresente(giftName, moedas, qtd) {
+// - Desconhecido (cena 'lanche'): proporcional às moedas, de 1 a 30 kg por
+//   unidade (teto para um presente caríssimo não pular a rodada inteira).
+export function kgDoPresente(giftName, moedas, qtd) {
   const q = Math.max(1, Math.floor(Number(qtd) || 1));
   const cena = cenaDoPresente(giftName);
-  if (cena !== 'encomenda') return CENAS[cena].pontos * q;
+  if (cena !== 'lanche') return CENAS[cena].kg * q;
   const m = Math.max(0, Math.floor(Number(moedas) || 0));
-  return Math.min(2500, Math.max(5, m)) * q;
+  return Math.min(30, Math.max(1, Math.ceil(m / 10))) * q;
 }

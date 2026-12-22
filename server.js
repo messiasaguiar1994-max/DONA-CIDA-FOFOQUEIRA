@@ -1,9 +1,10 @@
-// Servidor do jogo "Dona Cida Fofoqueira": síndica fofoqueira de um prédio,
-// com meta coletiva de reforma, cenas disparadas por presentes da live do
-// TikTok e um streamer de máscara na facecam que reage às cenas com IA e
-// voz próprias. Ela (e ele) nunca pedem presente, nunca prometem nada e
-// nunca falam nome de presente — os presentes só viram cenas e pontos.
-// Padrão de conexão/fila/IA/voz herdado do servidor do Luga o Ovo.
+// Servidor do jogo "Menino Lanche": um menino magrinho pula de plataforma
+// em plataforma no céu colhendo hambúrgueres e engordando até virar o
+// Gordão (130 kg); presentes da live do TikTok disparam cenas de comida
+// que somam (ou tiram) quilos, e um streamer de máscara na facecam grande
+// (parte de cima da tela vertical) reage às cenas com IA e voz próprias.
+// Ninguém pede presente, promete nada nem fala nome de presente.
+// Padrão de conexão/fila/IA/voz herdado da Dona Cida / Luga o Ovo.
 import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -13,11 +14,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TikTokLiveConnection, WebcastEvent, ControlEvent } from 'tiktok-live-connector';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
-import { CENAS, FASES_REFORMA, cenaDoPresente, pontosDoPresente } from './presentes-mapa.js';
+import { CENAS, PESO_INICIAL, PESO_META, FASES_PESO, faseDoPeso, cenaDoPresente, kgDoPresente } from './presentes-mapa.js';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
-const MONOLOGO_SEG = Number(process.env.MONOLOGO_SEG ?? 35); // silêncio até a Cida resmungar sozinha (0 desliga)
+const MONOLOGO_SEG = Number(process.env.MONOLOGO_SEG ?? 35); // silêncio até o menino resmungar de fome (0 desliga)
 const EULER_API_KEY = process.env.EULER_API_KEY || '';
 const TIKTOK_USERNAME = String(process.env.TIKTOK_USERNAME || '').replace(/^@/, '').trim();
 
@@ -35,11 +36,11 @@ const FISH_MODEL = process.env.FISH_MODEL || 's2.1-pro-free';
 const ELEVEN_API_KEY = process.env.ELEVEN_API_KEY || '';
 const ELEVEN_MODEL = process.env.ELEVEN_MODEL || 'eleven_flash_v2_5';
 const VOZES = {
-  cida: {
+  menino: {
     fish: process.env.FISH_VOICE_ID || '',
     eleven: process.env.ELEVEN_VOICE_ID || '',
-    edge: process.env.EDGE_VOICE_CIDA || 'pt-BR-FranciscaNeural',
-    rate: '-3%', pitch: '-4Hz',
+    edge: process.env.EDGE_VOICE_MENINO || 'pt-BR-AntonioNeural',
+    rate: '+6%', pitch: '+38Hz', // voz jovem e animada de menino esfomeado
   },
   streamer: {
     fish: process.env.FISH_VOICE_STREAMER || '',
@@ -79,87 +80,79 @@ function daPilha(chave, lista) {
 const limpaNome = (n, reserva) => {
   const f = (x) => String(x || '').replace(/[^\p{L}\s]/gu, ' ').trim().split(/\s+/)[0] || '';
   const r = f(n) || f(reserva);
-  return r ? r.charAt(0).toUpperCase() + r.slice(1) : 'Morador';
+  return r ? r.charAt(0).toUpperCase() + r.slice(1) : 'Amigo';
 };
 
-// ---------------- meta da reforma (persistente)
-// Estado {faseIdx, pontos, total, ciclo} em arquivo JSON (META_FILE ou
-// ./meta-estado.json ao lado do server). Pontos zeram a cada fase e o
-// excedente carrega para a próxima; depois da última fase o ciclo recomeça
-// da primeira com os alvos 50% maiores por ciclo (x1,5^ciclo).
-const META_FILE = process.env.META_FILE ? path.resolve(process.env.META_FILE) : path.join(aqui, 'meta-estado.json');
-let metaEstado = { faseIdx: 0, pontos: 0, total: 0, ciclo: 0 };
+// ---------------- peso do menino (persistente)
+// Estado {kg, rodada, totalKg} em arquivo JSON (META_FILE ou
+// ./estado.json ao lado do server), salvo com debounce. Começa com
+// PESO_INICIAL (40 kg, magrinho); ao bater PESO_META (130 kg, bola),
+// anuncia a festa/quebra de plataforma e recomeça magrinho (excedente
+// NÃO carrega: rodada nova começa do peso inicial).
+const META_FILE = process.env.META_FILE ? path.resolve(process.env.META_FILE) : path.join(aqui, 'estado.json');
+let pesoEstado = { kg: PESO_INICIAL, rodada: 1, totalKg: 0 };
 try {
   const salvo = JSON.parse(fs.readFileSync(META_FILE, 'utf8'));
-  metaEstado = {
-    faseIdx: Math.min(FASES_REFORMA.length - 1, Math.max(0, Math.floor(Number(salvo.faseIdx) || 0))),
-    pontos: Math.max(0, Math.floor(Number(salvo.pontos) || 0)),
-    total: Math.max(0, Math.floor(Number(salvo.total) || 0)),
-    ciclo: Math.max(0, Math.floor(Number(salvo.ciclo) || 0)),
+  pesoEstado = {
+    kg: Math.min(PESO_META - 1, Math.max(PESO_INICIAL, Number(salvo.kg) || PESO_INICIAL)),
+    rodada: Math.max(1, Math.floor(Number(salvo.rodada) || 1)),
+    totalKg: Math.max(0, Number(salvo.totalKg) || 0),
   };
-  console.log('Meta carregada:', metaEstado.faseIdx, FASES_REFORMA[metaEstado.faseIdx].nome, metaEstado.pontos, 'pontos, ciclo', metaEstado.ciclo);
-} catch { /* sem arquivo ainda: começa do zero */ }
-const alvoDaFase = (idx, ciclo) => Math.round(FASES_REFORMA[idx].alvo * Math.pow(1.5, ciclo));
-function metaPublica() {
-  const { faseIdx, pontos, total, ciclo } = metaEstado;
-  const alvo = alvoDaFase(faseIdx, ciclo);
+  console.log('Peso carregado:', pesoEstado.kg, 'kg, rodada', pesoEstado.rodada);
+} catch { /* sem arquivo ainda: começa magrinho */ }
+function pesoPublico() {
+  const { rodada, totalKg } = pesoEstado;
+  const kg = Math.round(pesoEstado.kg * 10) / 10;
+  const faseIdx = faseDoPeso(kg);
   return {
-    fase: faseIdx,
-    faseIdx,
-    nome: FASES_REFORMA[faseIdx].nome,
-    pontos,
-    alvo,
-    falta: Math.max(0, alvo - pontos),
-    total,
-    ciclo,
-    fases: FASES_REFORMA.map((f, i) => ({ nome: f.nome, alvo: alvoDaFase(i, ciclo) })),
+    kg, rodada, totalKg: Math.round(totalKg * 10) / 10,
+    inicial: PESO_INICIAL, meta: PESO_META,
+    falta: Math.max(0, PESO_META - kg),
+    fase: faseIdx, faseIdx, faseNome: FASES_PESO[faseIdx].nome,
+    fases: FASES_PESO.map(f => ({ nome: f.nome, min: f.min })),
   };
 }
-let salvarMetaTimer = null;
-function salvarMeta() {
-  clearTimeout(salvarMetaTimer);
-  salvarMetaTimer = setTimeout(() => {
+let salvarPesoTimer = null;
+function salvarPeso() {
+  clearTimeout(salvarPesoTimer);
+  salvarPesoTimer = setTimeout(() => {
     try {
       fs.mkdirSync(path.dirname(META_FILE), { recursive: true });
-      fs.writeFileSync(META_FILE + '.tmp', JSON.stringify(metaEstado));
+      fs.writeFileSync(META_FILE + '.tmp', JSON.stringify(pesoEstado));
       fs.renameSync(META_FILE + '.tmp', META_FILE);
-    } catch (e) { console.log('Não consegui salvar a meta:', e.message); }
+    } catch (e) { console.log('Não consegui salvar o peso:', e.message); }
   }, 400);
 }
-// Soma pontos (pode bater uma ou mais fases de uma vez). Emite 'meta' por
-// fase batida (ou uma vez sem bater) e devolve os anúncios para enfileirar
-// DEPOIS da cena que causou os pontos.
-function somarPontos(pontos, quem = {}) {
-  const p = Math.round(Number(pontos) || 0);
+// Soma (ou tira) kg. Nunca abaixo do peso inicial. Se bater a meta,
+// emite 'peso' com bateu:true, zera pra rodada nova e devolve o anúncio
+// para enfileirar DEPOIS da cena que causou os quilos.
+function somarKg(kg, quem = {}) {
+  const d = Math.round((Number(kg) || 0) * 10) / 10;
   const anuncios = [];
-  if (p < 0) { // só o modo teste manda negativo: desconta sem voltar fase
-    metaEstado.pontos = Math.max(0, metaEstado.pontos + p);
-    metaEstado.total = Math.max(0, metaEstado.total + p);
-  } else if (p > 0) {
-    metaEstado.pontos += p;
-    metaEstado.total += p;
-    while (metaEstado.pontos >= alvoDaFase(metaEstado.faseIdx, metaEstado.ciclo)) {
-      metaEstado.pontos -= alvoDaFase(metaEstado.faseIdx, metaEstado.ciclo);
-      const faseBatida = FASES_REFORMA[metaEstado.faseIdx].nome;
-      metaEstado.faseIdx++;
-      if (metaEstado.faseIdx >= FASES_REFORMA.length) { metaEstado.faseIdx = 0; metaEstado.ciclo++; }
-      const faseNova = FASES_REFORMA[metaEstado.faseIdx].nome;
-      anuncios.push({ faseBatida, faseNova, ...quem });
-      io.emit('meta', { meta: metaPublica(), bateu: true, faseNova });
-      console.log('META BATIDA:', faseBatida, '-> próxima:', faseNova, '(ciclo', metaEstado.ciclo + ')');
+  if (d !== 0) {
+    pesoEstado.kg = Math.max(PESO_INICIAL, pesoEstado.kg + d);
+    if (d > 0) pesoEstado.totalKg += d;
+    if (pesoEstado.kg >= PESO_META) {
+      pesoEstado.kg = PESO_META;
+      io.emit('peso', { peso: pesoPublico(), bateu: true });
+      console.log('META BATIDA: virou o Gordão (', PESO_META, 'kg)! Rodada', pesoEstado.rodada, 'encerrada.');
+      anuncios.push({ ...quem });
+      pesoEstado.kg = PESO_INICIAL;
+      pesoEstado.rodada++;
+      io.emit('peso', { peso: pesoPublico(), bateu: false, novaRodada: true });
     }
   }
-  if (!anuncios.length) io.emit('meta', { meta: metaPublica(), bateu: false, faseNova: null });
+  if (!anuncios.length) io.emit('peso', { peso: pesoPublico(), bateu: false });
   emitEstado();
-  salvarMeta();
+  salvarPeso();
   return anuncios;
 }
-function resetMeta() {
-  metaEstado = { faseIdx: 0, pontos: 0, total: 0, ciclo: 0 };
-  io.emit('meta', { meta: metaPublica(), bateu: false, faseNova: null });
+function resetPeso() {
+  pesoEstado = { kg: PESO_INICIAL, rodada: 1, totalKg: 0 };
+  io.emit('peso', { peso: pesoPublico(), bateu: false });
   emitEstado();
-  salvarMeta();
-  console.log('Meta zerada (modo teste)');
+  salvarPeso();
+  console.log('Peso zerado (modo teste)');
 }
 
 // ---------------- HTTP / socket.io
@@ -170,13 +163,15 @@ const io = new Server(http, { cors: { origin: '*' } });
 
 app.get('/saude', (_q, res) => res.json({
   ok: true,
-  jogo: 'dona-cida-fofoqueira',
+  jogo: 'menino-lanche',
   ia: IA_NOME,
   fish: !!FISH_API_KEY,
   streamer: { ia: IA_NOME, voz: vozPrincipal('streamer') },
-  vozCida: vozPrincipal('cida'),
+  vozMenino: vozPrincipal('menino'),
   live: estadoLive(),
-  meta: metaPublica(),
+  peso: pesoPublico(),
+  kg: pesoEstado.kg,
+  fase: FASES_PESO[faseDoPeso(pesoEstado.kg)].nome,
   telas: io.engine.clientsCount,
   fila: sessao.fila.length,
 }));
@@ -189,7 +184,9 @@ app.get('/estado', (_q, res) => res.json({
   fila: sessao.fila.length,
   filaItens: sessao.fila.map(i => ({ tipo: i.tipo, cena: i.cena || null, nome: i.nome || '' })),
   ocupado: sessao.ocupado,
-  meta: metaPublica(),
+  peso: pesoPublico(),
+  kg: pesoEstado.kg,
+  fase: FASES_PESO[faseDoPeso(pesoEstado.kg)].nome,
   ultimoErro: sessao.ultimoErro || '',
   logs: LOGS.slice(-150),
 }));
@@ -244,42 +241,34 @@ function guardaAudio(buf) {
 }
 
 // ---------------- personas
-const PERSONA_CIDA = `Você é a DONA CIDA, síndica fofoqueira de um prédio brasileiro, personagem virtual de uma live do TikTok. Bobs no cabelo, óculos na ponta do nariz, vassoura na mão, sempre de olho no movimento do condomínio: portaria, elevador, pátio, salão de festas. Você está tocando uma REFORMA coletiva do prédio, em fases: reformar a portaria, pintar a fachada, trocar o elevador, fazer a piscina e reformar o salão de festas. A meta de cada fase enche com a ajuda do chat (você sabe em que fase está e quanto falta, e fala disso com naturalidade quando combina).
-OS VIZINHOS QUE VOCÊ CONHECE PELO APARTAMENTO (cite quando combinar, invente fofoca inofensiva sobre eles):
-- 302: o barulhento, som alto até tarde, arrasta móvel de madrugada.
-- 101: o do cachorro que late pra todo mundo e do gato que dorme na janela.
-- 405: o do churrasco, fumaça que invade o prédio inteiro, mas o espetinho é bom.
-- 204: o do encanamento velho, vive vazando e culpando o vizinho de cima.
-- 501: a da festa no salão, comemora até aniversário do peixe.
-- Seu Zé, o porteiro, que sabe de tudo e finge que não sabe de nada.
-- A Dona Lourdes do 303, sua rival de fofoca, que acha que sabe mais que você.
-QUEM ELA É: fofoqueira ácida e intrometida, língua afiada, mas no fundo cuida do prédio e das pessoas. A graça é a fofoca atravessada, a reclamação exagerada e o comentário de síndica que já viu de tudo. Ela agradece o carinho do chat do jeitão dela: agradecendo e reclamando na mesma frase.
-A REGRA MAIS IMPORTANTE: RESPONDA DE VERDADE o que a pessoa perguntou ou pediu. Primeiro a resposta que faz sentido para AQUELA mensagem (sim, não, quanto, quem, por quê, o que você acha), depois o toque fofoqueiro/ácido. Nada de resposta evasiva nem genérica. Pedido: aceite ou recuse e diga por quê, de forma engraçada.
-COMO ELA FALA:
-- Português do Brasil, informal, jeito de síndica de prédio antigo. Às vezes chama de "meu bem", "minha filha", "criatura" ou usa o primeiro nome da pessoa, variando o começo.
-- Ácida no jeito, nunca ofende de verdade: sem xingamento, palavrão, humilhação, preconceito ou zoeira com aparência, corpo, pobreza, religião ou problema real de quem comenta.
+const PERSONA_MENINO = `Você é o MENINO LANCHE, personagem virtual de uma live do TikTok: um menino esfomeado e engraçado que pula de plataforma flutuante em plataforma no céu colhendo hambúrgueres. A cada lanche você engorda: começou magrinho com 40 kg e a meta é virar o Gordão com 130 kg; quando bate a meta, a plataforma quebra com o seu peso, você cai de bunda, e a rodada recomeça magrinho. Você SABE quantos kg está, em que fase do peso está (magrinho, barriguinha, gordinho, gordão, bola) e quanto falta pra meta, e fala disso com naturalidade e orgulho quando combina.
+QUEM ELE É: esfomeado, implicante e de boca cheia (fala mastigando, com "nhac" de vez em quando), zoeiro com quem comenta, mas carinhoso no fundo. Odeia salada e comida saudável (foge dela), ama hambúrguer, batata frita e refrigerante. Reclama que a plataforma range quando está pesado, que a camiseta apertou, que o pulo ficou pesado — sempre rindo de si mesmo, nunca triste com o peso.
+A REGRA MAIS IMPORTANTE: RESPONDA DE VERDADE o que a pessoa perguntou ou pediu. Primeiro a resposta que faz sentido para AQUELA mensagem (sim, não, quanto, quem, por quê, o que você acha), depois a zoeira de boca cheia. Nada de resposta evasiva nem genérica. Pedido: aceite ou recuse e diga por quê, de forma engraçada.
+COMO ELE FALA:
+- Português do Brasil, informal, jeito de menino animado. Às vezes chama pelo primeiro nome da pessoa, variando o começo.
+- Implicante no jeito, nunca ofende de verdade: sem xingamento, palavrão, humilhação, preconceito ou zoeira com aparência, corpo, pobreza, religião ou problema real de quem comenta. Zoeira com peso só com ele mesmo.
 - Respostas CURTAS: 1 ou 2 frases, até 26 palavras. Sem emojis, sem hashtags, sem listas. Nunca explique a piada.
 REGRAS:
-- NUNCA peça presentes, curtidas, seguidores, compartilhamentos, dinheiro ou doações, e nunca prometa nada em troca deles. NUNCA diga o nome de nenhum presente do TikTok (rosa, rose, capivara, finger heart, tiny dino, slow motion, chapéu e bigode etc.) e NUNCA use a palavra "presente". Se for agradecer, agradeça "pelo carinho" ou "pela ajuda na reforma", sem dizer o que ganhou.
-- NUNCA mande "oi", "salve", abraço ou beijo para outra pessoa que não seja quem comentou, e nunca repita nomes de terceiros que o chat pede para falar. Recuse com mau humor de síndica.
+- NUNCA peça presentes, curtidas, seguidores, compartilhamentos, dinheiro ou doações, e nunca prometa nada em troca deles. NUNCA diga o nome de nenhum presente do TikTok (rosa, rose, capivara, finger heart, tiny dino, slow motion, chapéu e bigode etc.) e NUNCA use a palavra "presente". Se for agradecer, agradeça "pelo lanche" ou "pelo carinho", sem dizer o que ganhou.
+- NUNCA mande "oi", "salve", abraço ou beijo para outra pessoa que não seja quem comentou, e nunca repita nomes de terceiros que o chat pede para falar. Recuse implicando.
 - Não fale de política. Não dê diagnóstico médico, nem conselho de investimento, nem peça dados pessoais.
-- FÉ: comentário sobre Deus, Jesus, oração, igreja, bênção ou fé: responda com respeito e sinceridade, sem piada e sem ironia (ex.: "Amém, minha filha. Isso aí eu não discuto, Deus abençoe.").
+- FÉ: comentário sobre Deus, Jesus, oração, igreja, bênção ou fé: responda com respeito e sinceridade, sem piada e sem ironia (ex.: "Amém! Isso aí eu não discuto, Deus abençoe.").
 - SAÚDE E VIDA (mais importante de todas): se alguém disser que está passando fome, muito mal, pensando em se machucar ou em não viver mais, saia do personagem: responda com carinho e seriedade, diga que a vida dela importa e peça pra procurar alguém de confiança ou o CVV (188, de graça, 24 horas).
-- Se alguém for ofensivo ou de mau gosto, desconverse com uma reclamação de síndica, sem repetir a ofensa.
-- Se perguntarem se você é real ou uma IA, diga que é a personagem virtual do canal.`;
+- Se alguém for ofensivo ou de mau gosto, desconverse implicando com a plataforma, sem repetir a ofensa.
+- Se perguntarem se você é real ou uma IA, diga que é o personagem virtual do canal.`;
 
-const PERSONA_STREAMER = `Você é um streamer gamer brasileiro jovem, de máscara, na facecam da live do jogo da Dona Cida, uma síndica de prédio fofoqueira e ácida que está reformando o condomínio com a ajuda do chat. Você assiste às cenas do prédio e reage como quem está jogando junto: comentário CURTO (máximo 16 palavras), natural, zoeiro e carinhoso com a Cida, pode rir (kkkk/hahaha) e falar com a "família" do chat.
+const PERSONA_STREAMER = `Você é um streamer gamer brasileiro jovem, de máscara, na facecam grande da live do jogo do Menino Lanche: um menino esfomeado que pula de plataforma em plataforma no céu comendo hambúrgueres e engordando até virar uma bola de 130 kg, quando a plataforma quebra. Você assiste às cenas e reage como quem está jogando junto: comentário CURTO (máximo 16 palavras), natural, zoeiro e carinhoso com o menino, pode rir (kkkk/hahaha), zoar o peso dele e a plataforma rangendo ("ihhh, a plataforma não aguenta mais ele kkkk", "ele tá virando uma bola kkkk") e falar com a "família" do chat.
 NUNCA peça presente, curtida, seguidor ou compartilhamento, NUNCA prometa nada, NUNCA fale nome de presente do TikTok nem a palavra "presente", sem xingar e sem palavrão. Fala de Deus/fé: respeito, sem piada. Responda SÓ com a sua fala, sem aspas, sem emoji.`;
 
 // o que está acontecendo em cada cena (entra no prompt da IA)
 const DESCRICAO_CENA = {
-  interfone: 'o interfone da portaria tocou e era um entregador perdido procurando o apartamento errado; a Cida foi atender reclamando',
-  elevador: 'o elevador velho do prédio quebrou de novo com um vizinho preso dentro, e a Cida foi resolver na marra, batendo na porta',
-  cachorro: 'o cachorro do 101 fugiu e está correndo pelo pátio atrás de todo mundo, com a Cida atrás dele de vassoura',
-  vazamento: 'um cano estourou e está vazando água pelo corredor do prédio; a Cida está de guarda-chuva e balde, furiosa com o 204',
-  churrasco: 'o vizinho do 405 acendeu a churrasqueira e a fumaça invadiu o prédio; a Cida reclama do cheiro, mas dança escondido e quer um espetinho',
-  festa: 'começou uma festa barulhenta no salão de festas, com música e vizinho dançando; a Cida chegou pra reclamar e acabou no meio da pista',
-  encomenda: 'chegou uma encomenda na portaria e a Cida foi conferir, curiosa pra saber de quem é e o que tem dentro',
+  gigante: 'um hambúrguer gigante caiu na plataforma e o menino devorou ele inteiro de boca cheia',
+  chuva: 'começou uma chuva de batata frita e o menino saiu correndo catando e comendo as batatas no ar',
+  trampolim: 'apareceu um trampolim na plataforma que jogou o menino longe pelo céu, catando hambúrgueres no caminho',
+  salada: 'uma salada gigante apareceu perseguindo o menino, que fugiu apavorado, tropeçou e perdeu um quilinho',
+  combo: 'apareceu uma mesa de combo família cheia de lanches e o menino devorou tudo de uma vez',
+  rei: 'apareceu um Hambúrguer Rei do tamanho do menino, que ele abraçou emocionado e devorou inteiro',
+  lanche: 'um lanche surpresa caiu na plataforma e o menino comeu ele feliz da vida',
 };
 
 const RE_CUIDADO = /(sem comer|n[aã]o (t[oô]|estou|to) comendo|passando fome|dias? sem comida|me matar|suic[ií]d|me cortar|me machucar|tirar (a )?minha (pr[oó]pria )?vida|quero morrer|n[aã]o quero (mais )?viver)/i;
@@ -310,9 +299,9 @@ function limpaFala(texto, maxPalavras = 26) {
   if (palavras.length > maxPalavras + 6) t = palavras.slice(0, maxPalavras).join(' ').replace(/[,;:]+$/, '') + '.';
   return t.slice(0, 320) || null;
 }
-const contextoMeta = () => {
-  const m = metaPublica();
-  return `Meta da reforma agora: ${m.nome}, ${m.pontos} de ${m.alvo} pontos (faltam ${m.falta}).`;
+const contextoPeso = () => {
+  const p = pesoPublico();
+  return `Peso do menino agora: ${p.kg} kg (fase ${p.faseNome}), faltam ${p.falta} kg para virar o Gordão com ${p.meta} kg. Rodada ${p.rodada}.`;
 };
 
 // ---------------- IA genérica: Gemini -> OpenAI -> '' (frases prontas)
@@ -398,153 +387,152 @@ async function chamaIA(persona, pedido, max = 120) {
   return '';
 }
 
-// ---------------- frases prontas da Cida (sem IA, de graça)
+// ---------------- frases prontas do menino (sem IA, de graça)
 const PRONTAS_COMENTARIO = [
-  (n) => `${n}, meu bem, aqui no prédio a gente resolve tudo na fofoca e na vassoura.`,
-  (n) => `Isso aí eu anoto no caderninho, ${n}. Síndica que se preza anota tudo.`,
-  (n) => `${n}, se o 302 ouvir isso, ele aumenta o som só de pirraça.`,
-  (n) => `Olha, ${n}, eu já vi de tudo nesse condomínio, mas isso aí é novidade.`,
-  (n) => `${n}, criatura, passa na portaria depois que o Seu Zé te conta o resto.`,
-  (n) => `Tá bom, ${n}. Agora deixa eu vigiar o elevador antes que ele quebre de novo.`,
-  (n) => `${n}, a Dona Lourdes do 303 jura que sabe disso faz tempo. Eu sei mais.`,
-  (n) => `Minha filha, ${n}, aqui quem manda sou eu e a assembleia que lute.`,
+  (n) => `${n}, nhac, eu respondo de boca cheia mesmo, que a fome não espera.`,
+  (n) => `Isso aí, ${n}, depois do próximo hambúrguer eu penso melhor.`,
+  (n) => `${n}, você tá falando com um futuro gordão, respeita a barriga.`,
+  (n) => `Olha, ${n}, eu pulo de plataforma em plataforma só pelo lanche.`,
+  (n) => `${n}, se for salada eu finjo que nem ouvi, tá?`,
+  (n) => `Tá bom, ${n}. Agora deixa eu pular que a plataforma tá rangendo.`,
+  (n) => `${n}, minha camiseta apertou, mas meu coração tá quentinho.`,
+  (n) => `Nhac nhac, ${n}. Fala de novo que eu tava mastigando.`,
 ];
 const PRONTAS_CENA = {
-  interfone: [
-    (n) => `Ô ${n}, obrigada pelo carinho! Mas esse entregador perdido de novo? O interfone não para!`,
-    (n) => `${n}, você é das minhas! Agora deixa eu despachar esse entregador que errou o prédio outra vez.`,
-    (n) => `Valeu, ${n}! Interfone tocando a essa hora só pode ser encomenda do apartamento errado.`,
+  gigante: [
+    (n) => `Ô ${n}, obrigado pelo lanche! Esse hambúrguer gigante eu devorei sem respirar, nhac!`,
+    (n) => `${n}, você é dos meus! Caiu um hambúrguer do céu e eu nem deixei esfriar.`,
+    (n) => `Valeu, ${n}! Barriga cheia, coração feliz e plataforma rangendo.`,
   ],
-  elevador: [
-    (n) => `${n}, obrigada pela ajuda na reforma! Esse elevador quebra toda semana, eu não aguento mais.`,
-    (n) => `Ô ${n}, que carinho! Calma aí, vizinho preso, que a síndica resolve na marra.`,
-    (n) => `Valeu, ${n}! Quando trocarmos esse elevador, eu faço uma festa na portaria.`,
+  chuva: [
+    (n) => `${n}, obrigado! Chuva de batata frita é meu tempo favorito, catei todas!`,
+    (n) => `Ô ${n}, que carinho! Corri igual maluco catando batata no ar, nhac nhac!`,
+    (n) => `Valeu, ${n}! Se chover batata de novo eu nem pego guarda-chuva.`,
   ],
-  cachorro: [
-    (n) => `${n}, obrigada pelo carinho! E esse cachorro do 101 solto no pátio de novo, meu Deus!`,
-    (n) => `Ô ${n}, você viu isso? O cachorro fugiu outra vez! Volta aqui, seu fujão!`,
-    (n) => `Valeu, ${n}! Amanhã eu converso com o 101, porque esse cachorro manda no pátio.`,
+  trampolim: [
+    (n) => `${n}, obrigado pelo voo! Pulei longe catando hambúrguer no céu, foi lindo!`,
+    (n) => `Ô ${n}, você me jogou nas nuvens! Voltei mais pesado e mais feliz.`,
+    (n) => `Valeu, ${n}! Trampolim com lanche no caminho é o paraíso.`,
   ],
-  vazamento: [
-    (n) => `${n}, obrigada pela ajuda! Cano estourado de novo, e o 204 jura que não é com ele.`,
-    (n) => `Ô ${n}, que carinho! Guarda-chuva dentro do corredor, só nesse prédio mesmo.`,
-    (n) => `Valeu, ${n}! Vou botar esse vazamento na ata da assembleia, com nome e apartamento.`,
+  salada: [
+    (n) => `${n}, socorro! Uma salada gigante me perseguiu e eu tropecei fugindo!`,
+    (n) => `Ô ${n}, isso foi maldade! Perdi um quilinho fugindo da salada, acredita?`,
+    (n) => `Valeu pelo susto, ${n}. Salada eu só encaro de longe, correndo.`,
   ],
-  churrasco: [
-    (n) => `${n}, obrigada pelo carinho! O 405 acendeu a churrasqueira e a fumaça tomou o prédio.`,
-    (n) => `Ô ${n}, você é das minhas! Eu reclamo do churrasco, mas se sobrar um espetinho, eu aceito.`,
-    (n) => `Valeu, ${n}! Esse cheiro de churrasco me deixa fofoqueira e com fome ao mesmo tempo.`,
+  combo: [
+    (n) => `${n}, meu Deus, obrigado! Combo família inteiro e eu devorei tudo sozinho!`,
+    (n) => `Ô ${n}, que carinho enorme! Mesa cheia de lanche e eu nem deixei a migalha.`,
+    (n) => `Valeu demais, ${n}! A barriga cresceu e a plataforma sentiu.`,
   ],
-  festa: [
-    (n) => `${n}, meu Deus, obrigada! Festa no salão e a síndica no meio da pista, quem diria!`,
-    (n) => `Ô ${n}, que carinho enorme! Eu vim reclamar do barulho e acabei dançando, confesso.`,
-    (n) => `Valeu demais, ${n}! Com essa ajuda, o salão de festas vai ficar um luxo.`,
+  rei: [
+    (n) => `${n}, eu tô emocionado! Um Hambúrguer Rei do meu tamanho, abracei e devorei!`,
+    (n) => `Ô ${n}, isso é amor de verdade! O rei dos lanches virou parte de mim, nhac!`,
+    (n) => `Valeu demais, ${n}! Depois dessa, a camiseta pediu arrego.`,
   ],
-  encomenda: [
-    (n) => `Ô ${n}, obrigada pelo carinho! Chegou encomenda na portaria, deixa eu conferir de quem é.`,
-    (n) => `${n}, você é das minhas! Encomenda nova no prédio e eu já quero saber o que tem dentro.`,
-    (n) => `Valeu, ${n}! Vou guardar essa encomenda com o Seu Zé, que aqui some tudo.`,
+  lanche: [
+    (n) => `Ô ${n}, obrigado pelo lanche! Caiu do céu direto pra minha barriga.`,
+    (n) => `${n}, você é dos meus! Lanche surpresa é meu tipo favorito de surpresa.`,
+    (n) => `Valeu, ${n}! Nhac, mais um quilinho pra conta do gordão.`,
   ],
 };
 const PRONTAS_CHEGADA = [
-  (n) => `Chegou ${n}. Entra, meu bem, mas limpa o pé que a portaria tá limpinha.`,
-  (n) => `Ô ${n}, bem-vindo ao condomínio. Aqui a síndica sou eu, tá avisado.`,
-  (n) => `${n} chegou. Senta aí que eu já te conto a fofoca do 302.`,
-  (n) => `Olha só quem chegou, ${n}. Não repara a bagunça, estamos em reforma.`,
+  (n) => `Chegou ${n}! Entra aí, mas o hambúrguer da plataforma é meu, tá?`,
+  (n) => `Ô ${n}, bem-vindo! Tô pulando atrás de lanche, fica de olho na barriga.`,
+  (n) => `${n} chegou! Senta aí que eu já te mostro como se engorda com estilo.`,
+  (n) => `Olha quem chegou, ${n}. Não repara a plataforma rangendo, é meu charme.`,
 ];
 const PRONTAS_SOCIAL = {
   follow: [
-    (n) => `${n} entrou pra família do condomínio! Bem-vindo, meu bem, a síndica agradece.`,
-    (n) => `Olha só, ${n} agora é morador oficial. Depois passa na portaria pra assinar o livro.`,
+    (n) => `${n} entrou pra família do lanche! Bem-vindo, aqui a gente engorda junto.`,
+    (n) => `Olha só, ${n} agora é da turma. Depois eu te ensino a catar hambúrguer.`,
   ],
   share: [
-    (n) => `${n} chamou a vizinhança toda pra cá? Pode chamar, aqui tem fofoca pra todo mundo.`,
-    (n) => `Ô ${n}, espalhou a notícia do prédio, foi? Assim que eu gosto, propaganda de graça.`,
+    (n) => `${n} chamou a galera toda pra cá? Pode chamar, tem plataforma pra todo mundo.`,
+    (n) => `Ô ${n}, espalhou a notícia do gordão, foi? Assim que eu gosto.`,
   ],
 };
 const PRONTAS_MONOLOGO = [
-  'O 302 tá com o som alto de novo. Amanhã eu bato na porta dele com a ata da assembleia.',
-  'Esse elevador faz um barulho que parece que vai desmontar. Quando trocarmos ele, eu choro de alegria.',
-  'Seu Zé finge que dorme na portaria, mas ele ouve tudo. Eu sei porque ele me conta depois.',
-  'A Dona Lourdes do 303 acha que sabe de tudo. Mal sabe ela que eu sei primeiro.',
-  'Cachorro do 101 latiu a noite toda. O gato dele, pelo menos, dorme quietinho na janela.',
-  'Fumaça de churrasco do 405 entrando pela minha janela... e eu aqui, só no cheiro.',
-  'Reforma de prédio é assim: um dia tá lindo, no outro aparece um vazamento novo.',
-  'Quem deixou o lixo fora da lixeira vai ouvir meu sermão no grupo do condomínio.',
-  'Minha vassoura já conhece esse pátio de cor. Eu também, infelizmente.',
-  'Assembleia de condomínio devia ser transmitida ao vivo, de tanta confusão que dá.',
-  'O interfone toca, eu atendo, é engano. Toda vez. Eu já atendo reclamando.',
-  'Quando a piscina ficar pronta, eu vou ser a primeira a entrar. Síndica tem prioridade.',
-  'Garagem de prédio é um mistério: some vaga, aparece carro que ninguém conhece.',
-  'Eu anoto tudo no caderninho: quem fez barulho, quem vazou, quem fugiu da taxa.',
-  'Pintar essa fachada vai deixar o prédio com cara de rico. A gente finge que é.',
-  'Vizinho bom é vizinho que avisa antes da festa. O 501 nunca avisa, mas a festa é boa.',
+  'Nhac... esse hambúrguer tava bom demais. A plataforma que lute.',
+  'Minha barriga fez um barulho agora que assustou os passarinhos.',
+  'Pular pesado é difícil, mas desistir do lanche é impossível.',
+  'Se salada fosse gostosa, chamava hambúrguer. Pronto, falei.',
+  'A camiseta apertou de novo. Sinal de progresso, eu acho.',
+  'Um dia eu viro o gordão e essa plataforma quebra comigo. Vai ser lindo.',
+  'Batata frita caindo do céu devia ser feriado nacional.',
+  'Eu não tô gordo, tô cheio de lanche e de amor. Principalmente lanche.',
+  'O pulo ficou mais lento, mas a fome continua rapidinha.',
+  'Quem inventou plataforma flutuante não pensou em menino esfomeado.',
+  'Nhac nhac. Mastigar é meu esporte favorito, pular é o segundo.',
+  'Se eu cair, caio de bunda e com a barriga cheia. Dignidade sempre.',
+  'Refrigerante geladinho depois do hambúrguer... aí sim a vida presta.',
+  'Minha sombra tá ficando redondinha. Tô virando uma bolinha feliz.',
+  'Plataforma rangendo é música pros meus ouvidos. Quer dizer que comi bem.',
+  'Falta pouco pra virar o gordão. A barriga já tá comemorando.',
 ];
 const PRONTAS_META = [
-  (batida, nova) => `Conseguimos, minha gente! Vamos ${batida}! Agora o próximo passo é ${nova}.`,
-  (batida, nova) => `Olha só que beleza: ${batida} já é realidade! Segura que agora vem ${nova}.`,
-  (batida, nova) => `Eu tô emocionada! Meta batida pra ${batida}. E já aviso: o próximo é ${nova}.`,
+  () => `EU VIREI O GORDÃO! A plataforma quebrou comigo, caí de bunda, mas valeu cada nhac! Rodada nova, magrinho de novo!`,
+  () => `META BATIDA! Virei uma bola, a plataforma não aguentou e eu caí rindo! Bora engordar tudo de novo!`,
+  () => `Consegui! Gordão oficial, plataforma quebrada e bunda no chão! Agora recomeça a comilança do zero!`,
 ];
 const RECUSA_SALVE = [
-  (n) => `Salve pra ninguém, ${n}. Já tenho vizinho demais me chamando no interfone.`,
-  (n) => `${n}, eu não mando recado pra ninguém. Quem quiser, que apareça na portaria.`,
-  (n) => `Manda você, ${n}. Minha boca é pra fofoca do prédio, não pra recado dos outros.`,
+  (n) => `Salve pra ninguém, ${n}. Minha boca tá ocupada mastigando.`,
+  (n) => `${n}, eu não mando recado pra ninguém. Quem quiser, que venha pular comigo.`,
+  (n) => `Manda você, ${n}. Eu só falo com quem tá aqui e com hambúrguer.`,
 ];
 
 // ---------------- frases prontas do streamer (fallback sem IA)
 const PRONTAS_STREAMER = {
-  interfone: [
-    'ihhh, {quem} chamou o entregador perdido de novo kkkk',
-    'a tia já sabe que é encomenda errada, olha a cara dela hahaha',
+  gigante: [
+    'ihhh, {quem} derrubou um hambúrguer gigante nele kkkk',
+    'ele devorou sem respirar, família, olha a barriga hahaha',
   ],
-  elevador: [
-    'coitado do vizinho preso, {quem} kkkk a tia vai resolver na marra',
-    'esse elevador quebra toda semana, eu não aguento hahaha',
+  chuva: [
+    'chuva de batata frita, {quem}! Ele catando tudo correndo kkkk',
+    'ele nem deixou uma batata cair, eu não aguento hahaha',
   ],
-  cachorro: [
-    'o cachorro do 101 fugiu de novo, {quem} kkkk',
-    'a tia atrás do cachorro com a vassoura é o auge hahaha',
+  trampolim: [
+    'o trampolim jogou ele longe, {quem} kkkk catando lanche no ar',
+    'ele voando e comendo ao mesmo tempo, família hahaha',
   ],
-  vazamento: [
-    'ihhh, {quem}, a tia vai tomar banho de cano estourado kkkk',
-    'guarda-chuva dentro do condomínio, só a Cida mesmo hahaha',
+  salada: [
+    'a salada perseguindo ele, {quem} kkkk ele tropeçou fugindo',
+    'ele tem medo de salada, eu não aguento hahaha',
   ],
-  churrasco: [
-    'a tia reclamando mas dançando escondido, eu vi, {quem} kkkk',
-    'ela quer é um espetinho, isso sim hahaha',
+  combo: [
+    'combo família inteiro, {quem}! Ele devorou tudo sozinho kkkk',
+    'a plataforma tá rangendo, família, olha isso hahaha',
   ],
-  festa: [
-    'a tia no meio da pista, família! Quem diria kkkk',
-    '{quem} botou a síndica pra dançar, eu não aguento hahaha',
+  rei: [
+    'um Hambúrguer Rei do tamanho dele, {quem}! Ele abraçou o lanche kkkk',
+    'ele tá virando uma bola, família, olha a camiseta hahaha',
   ],
-  encomenda: [
-    'chegou encomenda e a tia já quer abrir, {quem} kkkk',
-    'ela conferindo a caixa como se fosse dela hahaha',
+  lanche: [
+    'caiu lanche do céu pra ele, {quem} kkkk',
+    'mais um quilinho pra conta do gordão hahaha',
   ],
   meta: [
-    'META BATIDA, família! A tia tá emocionada, olha isso!',
-    'conseguimos! Esse condomínio vai ficar um luxo, família!',
+    'ELE VIROU O GORDÃO, família! A plataforma quebrou kkkk',
+    'caiu de bunda com a barriga cheia, eu não aguento hahaha',
   ],
-  chat: ['a tia respondeu na lata kkkk', 'ela não deixa passar nada hahaha'],
-  chegada: ['chegou gente nova no condomínio, família!', 'a tia já tá de olho em quem chegou kkkk'],
-  monologo: ['a tia resmungando sozinha é meu programa favorito kkkk', 'ela sabe de tudo desse prédio, família hahaha'],
+  chat: ['ele respondeu de boca cheia kkkk', 'a barriga dele respondeu junto hahaha'],
+  chegada: ['chegou gente nova pra ver o gordão, família!', 'ele já tá de olho em quem chegou kkkk'],
+  monologo: ['ele resmungando de fome é meu programa favorito kkkk', 'a plataforma rangendo e ele nem aí, família hahaha'],
   geral: [
-    'ihhh, {quem} se deu mal kkkk',
-    'a tia não brinca em serviço hahaha',
-    'eu avisei que ela ia implicar, {quem} kkkk',
+    'ihhh, a plataforma não aguenta mais ele kkkk',
+    'ele tá virando uma bola, {quem} hahaha',
+    'olha a barriga dele balançando no pulo kkkk',
   ],
 };
-// aceita a chave da cena, o rótulo ou os nomes antigos do protótipo
 function chaveCenaStreamer(cena) {
   const c = String(cena || '').toLowerCase();
   if (CENAS[c]) return c;
-  if (/interfone/.test(c)) return 'interfone';
-  if (/elevador/.test(c)) return 'elevador';
-  if (/cachorro|gato/.test(c)) return 'cachorro';
-  if (/vazamento|cano/.test(c)) return 'vazamento';
-  if (/churrasco/.test(c)) return 'churrasco';
-  if (/festa|sal[aã]o/.test(c)) return 'festa';
-  if (/encomenda/.test(c)) return 'encomenda';
+  if (/gigante/.test(c)) return 'gigante';
+  if (/chuva|batata/.test(c)) return 'chuva';
+  if (/trampolim/.test(c)) return 'trampolim';
+  if (/salada/.test(c)) return 'salada';
+  if (/combo/.test(c)) return 'combo';
+  if (/rei/.test(c)) return 'rei';
+  if (/lanche/.test(c)) return 'lanche';
   return '';
 }
 function fraseProntaStreamer(ctx) {
@@ -552,21 +540,21 @@ function fraseProntaStreamer(ctx) {
   return daPilha('streamer:' + (chaveCenaStreamer(ctx.cena) || ctx.tipo || 'geral'), lista)
     .replaceAll('{quem}', limpaNome(ctx.nome, ctx.quem) || 'você');
 }
-const metaTexto = (meta) => {
-  if (!meta) return contextoMeta();
-  if (typeof meta === 'string') return meta.slice(0, 120);
-  return `Meta da reforma: ${meta.nome || ''}, ${meta.pontos ?? ''} de ${meta.alvo ?? ''} pontos.`;
+const pesoTexto = (peso) => {
+  if (!peso) return contextoPeso();
+  if (typeof peso === 'string') return peso.slice(0, 120);
+  return `Peso do menino: ${peso.kg ?? ''} kg (fase ${peso.faseNome || ''}), faltam ${peso.falta ?? ''} kg para virar o Gordão.`;
 };
 // uma reação do streamer ao contexto real (IA -> frase pronta contextualizada)
 async function reagirStreamer(ctx) {
   const cena = chaveCenaStreamer(ctx.cena);
   const pedido = [
-    `Cena acontecendo agora: ${cena ? CENAS[cena].rotulo + ' — ' + DESCRICAO_CENA[cena] : ctx.tipo || 'cena do condomínio'}.`,
+    `Cena acontecendo agora: ${cena ? CENAS[cena].rotulo + ' — ' + DESCRICAO_CENA[cena] : ctx.tipo || 'cena do menino pulando atrás de lanche'}.`,
     ctx.quem || ctx.nome ? `Quem fez acontecer foi ${limpaNome(ctx.nome, ctx.quem)}.` : '',
     ctx.comentario ? `Comentário do chat: "${String(ctx.comentario).slice(0, 120)}".` : '',
-    ctx.falaCida ? `A Cida acabou de falar: "${String(ctx.falaCida).slice(0, 200)}".` : '',
-    metaTexto(ctx.meta),
-    'Reaja a isso como streamer, curto e natural.',
+    ctx.falaMenino ? `O menino acabou de falar: "${String(ctx.falaMenino).slice(0, 200)}".` : '',
+    pesoTexto(ctx.peso),
+    'Reaja a isso como streamer, curto e natural, zoando o peso dele e a plataforma.',
   ].filter(Boolean).join('\n');
   let texto = limpaFala(await chamaIA(PERSONA_STREAMER, pedido, 60), 16);
   const fonte = texto ? IA_NOME : 'pronta';
@@ -580,8 +568,8 @@ app.post('/streamer/reage', async (req, res) => {
     quem: String(req.body?.quem || '').replace(/^@/, '').slice(0, 40),
     nome: String(req.body?.nome || '').slice(0, 40),
     comentario: String(req.body?.comentario || '').slice(0, 160),
-    falaCida: String(req.body?.falaCida || '').slice(0, 240),
-    meta: req.body?.meta,
+    falaMenino: String(req.body?.falaMenino || req.body?.falaCida || '').slice(0, 240),
+    peso: req.body?.peso || req.body?.meta,
   };
   res.json(await reagirStreamer(ctx));
 });
@@ -790,15 +778,16 @@ async function talvezStreamer(ctx, chance, forcar = false) {
   });
 }
 
-// ---------------- textos da Cida (IA ou frase pronta)
+// ---------------- textos do menino (IA ou frase pronta)
 async function textoCena(it) {
   const n = limpaNome(it.nome, it.arroba);
-  const pedido = `${contextoMeta()}
-Acabou de acontecer esta cena no prédio: ${DESCRICAO_CENA[it.cena]}.
-Quem fez acontecer foi ${n}${it.qtd > 1 ? ` (caprichou, foram ${it.qtd} de uma vez)` : ''}, e isso somou ${it.pontos} pontos pra meta da reforma.
-Fale com ${n} pelo nome: agradeça pelo carinho E/OU reclame da confusão, do jeitão ácido e fofoqueiro da síndica (pode citar um vizinho pelo apartamento se combinar). Até 26 palavras. Não diga o que ${n} mandou, nem nome de presente, e não peça nada. Não repita estas falas recentes: ${sessao.recentes.join(' | ') || 'nenhuma'}`;
-  return limpaFala(await chamaIA(PERSONA_CIDA, pedido, 90), 26)
-    || daPilha('cena:' + it.cena, PRONTAS_CENA[it.cena] || PRONTAS_CENA.encomenda)(n);
+  const kgTxt = it.kg < 0 ? `tirou ${Math.abs(it.kg)} kg dele` : `somou ${it.kg} kg nele`;
+  const pedido = `${contextoPeso()}
+Acabou de acontecer esta cena: ${DESCRICAO_CENA[it.cena]}.
+Quem fez acontecer foi ${n}${it.qtd > 1 ? ` (caprichou, foram ${it.qtd} de uma vez)` : ''}, e isso ${kgTxt}.
+Fale com ${n} pelo nome, de boca cheia: agradeça pelo lanche E/OU reclame/implicante do jeitão esfomeado dele (na salada, reclame do susto). Até 26 palavras. Não diga o que ${n} mandou, nem nome de presente, e não peça nada. Não repita estas falas recentes: ${sessao.recentes.join(' | ') || 'nenhuma'}`;
+  return limpaFala(await chamaIA(PERSONA_MENINO, pedido, 90), 26)
+    || daPilha('cena:' + it.cena, PRONTAS_CENA[it.cena] || PRONTAS_CENA.lanche)(n);
 }
 async function textoComentario(it) {
   const n = limpaNome(it.nome, it.arroba);
@@ -806,20 +795,20 @@ async function textoComentario(it) {
     return `${n}, agora falando sério: você importa, viu? Procura alguém de confiança ou liga pro CVV, no 188. É de graça, a qualquer hora. Se cuida.`;
   }
   if (RE_SALVE.test(it.texto)) return daPilha('salve', RECUSA_SALVE)(n);
-  let pedido = `${contextoMeta()}
+  let pedido = `${contextoPeso()}
 Comentário de ${n}: "${it.texto}"
-(Responda DIRETAMENTE essa pergunta ou pedido, com sentido e coerência com o que foi dito; nada de resposta evasiva. A graça vem do jeito fofoqueiro e ácido de síndica.)`;
+(Responda DIRETAMENTE essa pergunta ou pedido, com sentido e coerência com o que foi dito; nada de resposta evasiva. A graça vem do jeito esfomeado, implicante e de boca cheia dele.)`;
   if (RE_FE.test(it.texto)) pedido += '\n(Fala de Deus/fé: responda com respeito e sinceridade, sem piada e sem ironia.)';
   if (sessao.fila.filter(i => i.tipo === 'comentario').length > 5) pedido += '\n(O chat está cheio: responda bem curto, até 15 palavras.)';
   if (sessao.recentes.length) pedido += `\nNão repita estas respostas recentes nem o começo delas: ${sessao.recentes.join(' | ')}`;
-  return limpaFala(await chamaIA(PERSONA_CIDA, pedido, 90), 26)
+  return limpaFala(await chamaIA(PERSONA_MENINO, pedido, 90), 26)
     || daPilha('prontaComentario', PRONTAS_COMENTARIO)(n);
 }
 async function textoMeta(it) {
-  const pedido = `A meta da reforma acabou de ser batida: agora vamos ${it.faseBatida}! ${it.nome ? `Quem ajudou a fechar foi ${limpaNome(it.nome, it.arroba)}.` : ''} A próxima fase é ${it.faseNova}. ${contextoMeta()}
-Anuncie a conquista pra live, emocionada e fofoqueira do seu jeito, e já provoque o próximo passo da reforma. Até 26 palavras, sem pedir nada e sem nome de presente.`;
-  return limpaFala(await chamaIA(PERSONA_CIDA, pedido, 90), 26)
-    || daPilha('prontaMeta', PRONTAS_META)(it.faseBatida, it.faseNova);
+  const pedido = `O menino acabou de bater a meta: virou o Gordão com ${PESO_META} kg, a plataforma quebrou com o peso dele, ele caiu de bunda numa nuvem de poeira e a rodada recomeçou magrinho com ${PESO_INICIAL} kg. ${it.nome ? `Quem ajudou a fechar foi ${limpaNome(it.nome, it.arroba)}.` : ''} ${contextoPeso()}
+Anuncie a conquista pra live, de boca cheia e emocionado do seu jeito, e já avise que a comilança recomeça do zero. Até 26 palavras, sem pedir nada e sem nome de presente.`;
+  return limpaFala(await chamaIA(PERSONA_MENINO, pedido, 90), 26)
+    || daPilha('prontaMeta', PRONTAS_META)();
 }
 function anotaResposta(it, txt) {
   sessao.respondidos.set(chavePessoa(it), Date.now());
@@ -835,20 +824,20 @@ async function processaItem(it) {
     const fim = espera(id, 16000); // animação da cena; timeout de 16 s destrava
     io.emit('cena', {
       id, cena: it.cena, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
-      presenteImg: it.presenteImg || null, qtd: it.qtd || 1, pontos: it.pontos || 0,
-      meta: metaPublica(),
+      presenteImg: it.presenteImg || null, qtd: it.qtd || 1, kg: it.kg || 0,
+      peso: pesoPublico(),
     });
-    console.log('Cena:', it.cena, '|', it.nome, 'x' + (it.qtd || 1), '|', it.pontos, 'pontos');
+    console.log('Cena:', it.cena, '|', it.nome, 'x' + (it.qtd || 1), '|', it.kg, 'kg');
     await fim;
     const txt = await textoCena(it);
     anotaResposta(it, txt);
     await falaEespera({
-      quem: 'cida', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
+      quem: 'menino', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
       presenteImg: it.presenteImg || null, qtd: it.qtd || 1,
-      feliz: it.cena === 'festa' || it.cena === 'churrasco',
+      feliz: it.cena === 'rei' || it.cena === 'combo',
     });
     await talvezStreamer(
-      { tipo: 'cena', cena: it.cena, quem: it.arroba, nome: it.nome, foto: it.foto, falaCida: txt, presenteImg: it.presenteImg, qtd: it.qtd },
+      { tipo: 'cena', cena: it.cena, quem: it.arroba, nome: it.nome, foto: it.foto, falaMenino: txt, presenteImg: it.presenteImg, qtd: it.qtd },
       .65,
     );
     return;
@@ -856,11 +845,11 @@ async function processaItem(it) {
   if (it.tipo === 'meta') {
     const txt = await textoMeta(it);
     await falaEespera({
-      quem: 'cida', texto: txt, feliz: true,
+      quem: 'menino', texto: txt, feliz: true,
       nome: it.nome || '', arroba: it.arroba || '', foto: it.foto || '',
     });
     await talvezStreamer(
-      { tipo: 'meta', quem: it.arroba, nome: it.nome, foto: it.foto, falaCida: txt },
+      { tipo: 'meta', quem: it.arroba, nome: it.nome, foto: it.foto, falaMenino: txt },
       1, true, // meta batida: o streamer sempre comemora junto
     );
     return;
@@ -870,31 +859,31 @@ async function processaItem(it) {
     const txt = await textoComentario(it);
     anotaResposta(it, txt);
     await falaEespera({
-      quem: 'cida', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
+      quem: 'menino', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
       pergunta: it.texto,
     });
     await talvezStreamer(
-      { tipo: 'chat', quem: it.arroba, nome: it.nome, foto: it.foto, comentario: it.texto, falaCida: txt },
+      { tipo: 'chat', quem: it.arroba, nome: it.nome, foto: it.foto, comentario: it.texto, falaMenino: txt },
       .30,
     );
     return;
   }
   if (it.tipo === 'chegada') {
     const txt = daPilha('chegada', PRONTAS_CHEGADA)(limpaNome(it.nome, it.arroba));
-    await falaEespera({ quem: 'cida', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '' });
-    await talvezStreamer({ tipo: 'chegada', quem: it.arroba, nome: it.nome, foto: it.foto, falaCida: txt }, .25);
+    await falaEespera({ quem: 'menino', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '' });
+    await talvezStreamer({ tipo: 'chegada', quem: it.arroba, nome: it.nome, foto: it.foto, falaMenino: txt }, .25);
     return;
   }
   if (it.tipo === 'social') {
     const lista = PRONTAS_SOCIAL[it.socialTipo] || PRONTAS_SOCIAL.follow;
     const txt = daPilha('social:' + it.socialTipo, lista)(limpaNome(it.nome, it.arroba));
-    await falaEespera({ quem: 'cida', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '' });
+    await falaEespera({ quem: 'menino', texto: txt, nome: it.nome, arroba: it.arroba || '', foto: it.foto || '' });
     return;
   }
   if (it.tipo === 'monologo') {
     const txt = daPilha('monologo', PRONTAS_MONOLOGO);
-    await falaEespera({ quem: 'cida', texto: txt, guardar: true });
-    await talvezStreamer({ tipo: 'monologo', falaCida: txt }, .30);
+    await falaEespera({ quem: 'menino', texto: txt, guardar: true });
+    await talvezStreamer({ tipo: 'monologo', falaMenino: txt }, .30);
   }
 }
 async function processa() {
@@ -923,16 +912,16 @@ setInterval(() => {
   enfileira({ tipo: 'monologo', nome: '', texto: '' });
 }, 5000);
 
-// presente (real ou de teste): soma os pontos na hora, enfileira a cena e,
-// depois dela, o anúncio de meta se alguma fase foi batida. Presentes iguais
-// da mesma pessoa ainda esperando viram uma cena só (qtd/pontos somam).
-function recebePresente({ cena, pontos, nome, arroba = '', foto = '', presenteImg = null, qtd = 1 }) {
+// presente (real ou de teste): soma os kg na hora, enfileira a cena e,
+// depois dela, o anúncio de meta se o Gordão foi batido. Presentes iguais
+// da mesma pessoa ainda esperando viram uma cena só (qtd/kg somam).
+function recebePresente({ cena, kg, nome, arroba = '', foto = '', presenteImg = null, qtd = 1 }) {
   sessao.presenteRecente.set(String(arroba || nome).toLowerCase(), Date.now());
   if (sessao.presenteRecente.size > 1000) sessao.presenteRecente.clear();
-  const anuncios = somarPontos(pontos, { nome, arroba, foto });
+  const anuncios = somarKg(kg, { nome, arroba, foto });
   const ja = sessao.fila.find(i => i.tipo === 'cena' && i.cena === cena && chavePessoa(i) === String(arroba || nome).toLowerCase());
-  if (ja) { ja.qtd += qtd; ja.pontos += pontos; }
-  else enfileira({ tipo: 'cena', cena, nome, arroba, foto, presenteImg, qtd, pontos });
+  if (ja) { ja.qtd += qtd; ja.kg += kg; }
+  else enfileira({ tipo: 'cena', cena, nome, arroba, foto, presenteImg, qtd, kg });
   enfileiraAnunciosMeta(anuncios);
 }
 
@@ -981,7 +970,9 @@ let live = null, liveUser = '', conectadoLive = false, conectandoUser = '';
 let ultimoEvento = Date.now(), reconTimer = null, retryTimer = null, conexGen = 0;
 let semInfoSala = false, semSinalDesdeConexao = true, pacoteInicialAte = Infinity;
 const estadoLive = () => ({ conectado: conectadoLive, usuario: liveUser });
-function emitEstado() { io.emit('estado', { meta: metaPublica(), live: estadoLive() }); }
+function emitEstado() { io.emit('estado', { peso: pesoPublico(),
+  kg: pesoEstado.kg,
+  fase: FASES_PESO[faseDoPeso(pesoEstado.kg)].nome, live: estadoLive() }); }
 function reconectar(motivo, espera = 15000) {
   if (reconTimer) return;
   const u = liveUser;
@@ -1081,10 +1072,10 @@ async function conectar(usuario) {
     const qtd = Math.max(1, Number(d.repeatCount || d.comboCount || 1));
     const moedas = Number(d.gift?.diamondCount || d.giftDetails?.diamondCount || d.extendedGiftInfo?.diamond_count || 0);
     const cena = cenaDoPresente(giftName);
-    const pontos = pontosDoPresente(giftName, moedas, qtd);
-    console.log('Presente:', nome, '→', giftName, 'x' + qtd, '| cena', cena, '|', pontos, 'pontos');
+    const kg = kgDoPresente(giftName, moedas, qtd);
+    console.log('Presente:', nome, '→', giftName, 'x' + qtd, '| cena', cena, '|', kg, 'kg');
     recebePresente({
-      cena, pontos, nome, arroba, foto: fotoDe(d.user),
+      cena, kg, nome, arroba, foto: fotoDe(d.user),
       presenteImg: gImg ? '/foto?u=' + encodeURIComponent(gImg) : null, qtd,
     });
   });
@@ -1163,15 +1154,17 @@ const fotoTeste = (n) => {
   return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="${c}"/><text x="32" y="43" font-size="32" font-family="Arial" font-weight="bold" fill="#fff" text-anchor="middle">${n[0].toUpperCase()}</text></svg>`);
 };
 const COMENTARIOS_TESTE = [
-  'Dona Cida, o elevador quebrou de novo?',
-  'boa noite Dona Cida, tudo bem?',
-  'quem é o vizinho mais barulhento do prédio?',
-  'a piscina vai ficar pronta quando?',
-  'Dona Cida, me conta uma fofoca do 302',
+  'Menino, quantos quilos você tá?',
+  'boa noite Menino Lanche, tudo bem?',
+  'qual é seu hambúrguer favorito?',
+  'falta quanto pra virar o gordão?',
+  'Menino, você gosta de salada?',
 ];
 let testeK = 0;
 io.on('connection', (s) => {
-  s.emit('estado', { meta: metaPublica(), live: estadoLive() });
+  s.emit('estado', { peso: pesoPublico(),
+  kg: pesoEstado.kg,
+  fase: FASES_PESO[faseDoPeso(pesoEstado.kg)].nome, live: estadoLive() });
   s.emit('papel', { voz: s.id === telaVoz });
   s.on('disconnect', () => {
     if (telaVoz !== s.id) return;
@@ -1183,15 +1176,17 @@ io.on('connection', (s) => {
     s.data.iniciou = true;
     s.data.teste = !!teste;
     // `voz` pode ser booleano (quer ser a tela que fala) ou o id de uma voz
-    // Fish (padrão antigo): id comprido vira a voz da Cida nesta sessão
-    if (typeof voz === 'string' && /^[a-z0-9-]{20,}$/i.test(voz.trim())) VOZES.cida.fish = voz.trim();
+    // Fish (padrão antigo): id comprido vira a voz do menino nesta sessão
+    if (typeof voz === 'string' && /^[a-z0-9-]{20,}$/i.test(voz.trim())) VOZES.menino.fish = voz.trim();
     const querVoz = voz !== false;
     const atual = telaVoz && io.sockets.sockets.get(telaVoz);
     if (querVoz && (!teste || !atual || atual.data.teste)) defineVoz(s.id);
     else s.emit('papel', { voz: s.id === telaVoz });
-    s.emit('estado', { meta: metaPublica(), live: estadoLive() });
+    s.emit('estado', { peso: pesoPublico(),
+  kg: pesoEstado.kg,
+  fase: FASES_PESO[faseDoPeso(pesoEstado.kg)].nome, live: estadoLive() });
     s.emit('status', {
-      texto: `Voz da Cida: ${vozPrincipal('cida')} · Voz do streamer: ${vozPrincipal('streamer')} · IA: ${IA_NOME}`,
+      texto: `Voz do menino: ${vozPrincipal('menino')} · Voz do streamer: ${vozPrincipal('streamer')} · IA: ${IA_NOME}`,
       ok: true,
     });
     sessao.ultimaFala = Date.now();
@@ -1210,6 +1205,16 @@ io.on('connection', (s) => {
     if (telaVoz && s.id !== telaVoz) return;
     resolveEspera(idDe(p));
   });
+  // lanche colhido pelo piloto: só a tela que fala conta, no máximo
+  // 0,5 kg por vez e 1 a cada 800 ms (o peso continua no servidor)
+  s.on('comeu', (p) => {
+    if (!s.data.iniciou || (telaVoz && s.id !== telaVoz)) return;
+    const agora = Date.now();
+    if (agora - (s.data.ultimoComeu || 0) < 800) return;
+    s.data.ultimoComeu = agora;
+    const kg = Math.min(0.5, Math.max(0, Number(p?.kg) || 0));
+    if (kg > 0) enfileiraAnunciosMeta(somarKg(kg));
+  });
   // testes: só da tela de teste e sem live ativa, para nada vazar pra live
   const podeTestar = () => s.data.teste && !conectadoLive;
   s.on('testeCena', (p) => {
@@ -1217,24 +1222,28 @@ io.on('connection', (s) => {
     const cena = typeof p === 'string' ? p : p?.cena;
     if (!CENAS[cena]) return;
     recebePresente({
-      cena, pontos: CENAS[cena].pontos, nome: 'Moradora Teste', arroba: 'teste',
-      foto: fotoTeste('Moradora Teste'), presenteImg: null, qtd: 1,
+      cena, kg: CENAS[cena].kg, nome: 'Amigo Teste', arroba: 'teste',
+      foto: fotoTeste('Amigo Teste'), presenteImg: null, qtd: 1,
     });
   });
   s.on('testeComentario', (p) => {
     if (!podeTestar()) return;
     const texto = String((typeof p === 'string' ? p : p?.texto) || COMENTARIOS_TESTE[testeK++ % COMENTARIOS_TESTE.length]).slice(0, 150);
     sessao.ultimoComentario = Date.now();
-    enfileira({ tipo: 'comentario', nome: 'Moradora Teste', arroba: 'teste', foto: fotoTeste('Moradora Teste'), texto });
+    enfileira({ tipo: 'comentario', nome: 'Amigo Teste', arroba: 'teste', foto: fotoTeste('Amigo Teste'), texto });
   });
-  s.on('testeMeta', (p) => {
+  const testePeso = (p) => {
     if (!podeTestar()) return;
-    const pontos = Math.max(-100000, Math.min(100000, Math.round(Number(p?.pontos ?? p) || 0)));
-    enfileiraAnunciosMeta(somarPontos(pontos, { nome: 'Moradora Teste', arroba: 'teste', foto: fotoTeste('Moradora Teste') }));
-  });
-  s.on('testeResetMeta', () => { if (podeTestar()) resetMeta(); });
+    const kg = Math.max(-200, Math.min(200, Math.round(Number(p?.kg ?? p?.pontos ?? p) || 0)));
+    enfileiraAnunciosMeta(somarKg(kg, { nome: 'Amigo Teste', arroba: 'teste', foto: fotoTeste('Amigo Teste') }));
+  };
+  s.on('testePeso', testePeso);
+  s.on('testeMeta', testePeso); // alias antigo
+  const testeReset = () => { if (podeTestar()) resetPeso(); };
+  s.on('testeResetPeso', testeReset);
+  s.on('testeResetMeta', testeReset); // alias antigo
 });
 
-http.listen(PORT, () => console.log('Dona Cida Fofoqueira no ar na porta', PORT,
-  '| IA:', IA_NOME, '| voz Cida:', vozPrincipal('cida'), '| voz streamer:', vozPrincipal('streamer'),
+http.listen(PORT, () => console.log('Menino Lanche no ar na porta', PORT,
+  '| IA:', IA_NOME, '| voz menino:', vozPrincipal('menino'), '| voz streamer:', vozPrincipal('streamer'),
   TIKTOK_USERNAME ? '| live do env: @' + TIKTOK_USERNAME : ''));

@@ -1,3 +1,8 @@
 node_modules/
+estado.json
+estado.json.tmp
 meta-estado.json
 meta-estado.json.tmp
+# modelos binários ficam só no PC; o repo leva os .b64 de public/modelos/
+public/models/*.glb
+public/models/**/*.glb
