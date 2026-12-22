@@ -17,42 +17,63 @@
   .contorno { text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000; }
 
   /* ---------- facecam grande do streamer (parte de cima) ---------- */
-  #facecam { position: relative; overflow: hidden; z-index: 6;
+  /* foto real do streamer mascarado (public/streamer.b64) com movimentos
+     de webcam: respiração, pescoço, piscar, rir e falar */
+  #facecam { position: relative; overflow: hidden; z-index: 6; container-type: size;
     background: linear-gradient(180deg, #2b2f4a 0%, #171a2e 100%);
     border-bottom: calc(var(--u) * .7) solid #37c3ff;
     box-shadow: 0 calc(var(--u) * .6) calc(var(--u) * 2) rgba(55,195,255,.55); }
-  #facecam svg { width: 100%; height: 100%; display: block; }
-  #facecam .ao-vivo { position: absolute; top: calc(var(--u) * 2); left: calc(var(--u) * 2.4); z-index: 3;
-    background: #e62117; color: #fff; font: 900 calc(var(--u) * 3.4) Arial; padding: calc(var(--u) * .5) calc(var(--u) * 1.6);
-    border-radius: calc(var(--u) * 1.2); letter-spacing: 1px; border: calc(var(--u) * .35) solid #fff;
-    animation: pisca-vivo 2.4s ease-in-out infinite; }
-  @keyframes pisca-vivo { 0%,100% { opacity: 1; } 50% { opacity: .72; } }
-  #facecam .nome-tag { position: absolute; right: calc(var(--u) * 2.4); bottom: calc(var(--u) * 2); z-index: 3;
-    background: rgba(10,14,30,.72); color: #bfe9ff; font: 900 calc(var(--u) * 3.2) Arial;
-    padding: calc(var(--u) * .5) calc(var(--u) * 1.8); border-radius: 99px;
-    border: calc(var(--u) * .4) solid #37c3ff; }
+  #facecam.sem-foto::after { content: '🎮 streamer'; position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #bfe9ff; font: 900 calc(var(--u) * 6) Arial; }
+  /* moldura com a proporção exata da foto (1681x936): cobre a área como
+     object-fit cover, mas as pálpebras acompanham o corte em % */
+  #st-centro { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #st-moldura { position: relative; flex: none; aspect-ratio: 1681 / 936;
+    width: max(100cqw, calc(100cqh * 1.796));
+    transform-origin: 51% 74%; /* base do pescoço */
+    animation: st-respira 3.4s ease-in-out infinite; will-change: transform; }
+  #st-foto { position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: block; }
+  /* pálpebras sobre os olhos da foto (calibradas: olhos em ~45%/57% x, 38,5% y) */
+  .st-palpebra { position: absolute; top: 35.6%; width: 5.0%; height: 4.0%;
+    border-radius: 50% 50% 46% 46%;
+    background: linear-gradient(180deg, #d99a6c 0%, #eab086 55%, #e2a276 100%);
+    border-bottom: .35cqh solid rgba(60,32,18,.85);
+    transform: scaleY(0); transform-origin: 50% 0%;
+    transition: transform .07s ease-in; pointer-events: none; }
+  #st-palpebra-e { left: 42.35%; }
+  #st-palpebra-d { left: 54.85%; }
+  #facecam.piscando .st-palpebra { transform: scaleY(1); }
+  /* sorrir/rir: olhos apertam */
+  #facecam.rindo .st-palpebra { transform: scaleY(.48); }
+  /* movimentos do pescoço/cabeça sobre a foto */
+  #facecam.olha-esq #st-moldura { animation: st-respira 3.4s ease-in-out infinite, st-olha-esq 1.6s ease-in-out; }
+  #facecam.olha-dir #st-moldura { animation: st-respira 3.4s ease-in-out infinite, st-olha-dir 1.6s ease-in-out; }
+  #facecam.acena #st-moldura { animation: st-acena .5s ease-in-out 3; }
+  #facecam.acenando #st-moldura { animation: st-acena .45s ease-in-out 4; }
+  #facecam.falando #st-moldura { animation: st-fala .42s ease-in-out infinite alternate; }
+  #facecam.rindo #st-moldura { animation: st-ri .15s ease-in-out infinite; }
+  @keyframes st-respira { 0%,100% { transform: translateY(0) scale(1.012); }
+    50% { transform: translateY(-.45%) scale(1.02); } }
+  @keyframes st-olha-esq { 0%,100% { rotate: 0deg; translate: 0 0; }
+    25%,75% { rotate: -1.7deg; translate: -1.1% .25%; } }
+  @keyframes st-olha-dir { 0%,100% { rotate: 0deg; translate: 0 0; }
+    25%,75% { rotate: 1.7deg; translate: 1.1% .25%; } }
+  @keyframes st-acena { 0%,100% { transform: translateY(0) scale(1.015) rotate(0deg); }
+    50% { transform: translateY(.7%) scale(1.015) rotate(.8deg); } }
+  @keyframes st-fala { from { transform: translateY(0) scale(1.015) rotate(-.55deg); }
+    to { transform: translateY(.55%) scale(1.018) rotate(.55deg); } }
+  @keyframes st-ri { 0%,100% { transform: translate(0,-.6%) scale(1.02) rotate(-1.1deg); }
+    25% { transform: translate(-.35%,-1.15%) scale(1.02) rotate(-1.7deg); }
+    50% { transform: translate(.3%,-.75%) scale(1.02) rotate(-.5deg); }
+    75% { transform: translate(-.25%,-1.3%) scale(1.02) rotate(-1.5deg); } }
   #streamer-fala { position: absolute; left: calc(var(--u) * 2.4); bottom: calc(var(--u) * 2); z-index: 4;
     max-width: 72%; background: #eaf6ff; border: calc(var(--u) * .55) solid #37c3ff; border-radius: calc(var(--u) * 2.6);
     padding: calc(var(--u) * 1.4) calc(var(--u) * 2.2); color: #12263a; font: 800 calc(var(--u) * 4.1) Arial; line-height: 1.25;
     box-shadow: 0 calc(var(--u) * .8) calc(var(--u) * 2) rgba(0,0,0,.4); opacity: 0;
     transform: translateY(calc(var(--u) * 1.2)); transition: .25s; pointer-events: none; }
   #streamer-fala.mostra { opacity: 1; transform: none; }
-  #st-corpo { transform-origin: 200px 300px; animation: st-respira 3.2s ease-in-out infinite; }
-  #st-cabeca { transform-origin: 200px 150px; transition: transform .45s ease-in-out; }
-  #facecam.olha-esq #st-cabeca { transform: rotate(-8deg) translateX(-7px); }
-  #facecam.olha-dir #st-cabeca { transform: rotate(8deg) translateX(7px); }
-  #facecam.acena #st-cabeca { animation: st-acena .5s ease-in-out 3; }
-  #facecam.rindo #st-corpo { animation: st-ri .14s ease-in-out infinite; }
-  #facecam.rindo #st-cabeca { transform: rotate(-6deg) translateY(-5px); }
-  #facecam.falando #st-cabeca { animation: st-fala .38s ease-in-out infinite alternate; }
-  #st-mao { transform-origin: 308px 218px; opacity: 0; transition: opacity .2s; }
-  #facecam.acenando #st-mao { opacity: 1; animation: st-mao-acena .45s ease-in-out infinite alternate; }
-  @keyframes st-respira { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-3px) scale(1.008); } }
-  @keyframes st-ri { 0%,100% { transform: translate(0,0) rotate(0deg); } 25% { transform: translate(-3px,-4.5px) rotate(-1.4deg); }
-    50% { transform: translate(2.6px,-2px) rotate(1.2deg); } 75% { transform: translate(-2px,-5.5px) rotate(-1deg); } }
-  @keyframes st-acena { 0%,100% { transform: rotate(0); } 50% { transform: rotate(7deg); } }
-  @keyframes st-fala { from { transform: rotate(-1.6deg) translateY(0); } to { transform: rotate(1.6deg) translateY(3px); } }
-  @keyframes st-mao-acena { from { transform: rotate(-14deg); } to { transform: rotate(18deg); } }
 
   /* ---------- área do jogo (parte de baixo) ---------- */
   #jogo { position: relative; overflow: hidden; }
@@ -175,85 +196,17 @@
 <body>
 <div id="palco">
 
-  <!-- facecam grande: streamer de máscara, fone, capuz e cadeira gamer (SVG) -->
+  <!-- facecam grande: foto do streamer mascarado com movimentos de webcam.
+       O selo AO VIVO e a plaquinha "streamer" já vêm na imagem. -->
   <div id="facecam">
-    <div class="ao-vivo">● AO VIVO</div>
-    <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-label="streamer de máscara">
-      <defs>
-        <linearGradient id="st-fundo" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#343a5e"/><stop offset="1" stop-color="#171a2e"/>
-        </linearGradient>
-        <linearGradient id="st-led" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#37c3ff"/><stop offset=".5" stop-color="#b46bff"/><stop offset="1" stop-color="#ff3b5c"/>
-        </linearGradient>
-      </defs>
-      <rect width="400" height="300" fill="url(#st-fundo)"/>
-      <rect x="0" y="34" width="400" height="5" fill="url(#st-led)" opacity=".85"/>
-      <rect x="0" y="252" width="400" height="4" fill="url(#st-led)" opacity=".5"/>
-      <!-- pôster de hambúrguer na parede -->
-      <g transform="translate(318,58) rotate(5)">
-        <rect x="-34" y="-30" width="68" height="76" rx="6" fill="#fff7e0" stroke="#d97706" stroke-width="4"/>
-        <path d="M-22 2 Q0 -26 22 2 Z" fill="#f2a541"/>
-        <rect x="-24" y="3" width="48" height="7" rx="3" fill="#7be04a"/>
-        <rect x="-22" y="11" width="44" height="8" rx="3" fill="#8a4b21"/>
-        <path d="M-22 20 L22 20 Q18 32 0 32 Q-18 32 -22 20Z" fill="#e08a2e"/>
-        <circle cx="-10" cy="-8" r="2.4" fill="#fff3c4"/><circle cx="2" cy="-13" r="2.4" fill="#fff3c4"/><circle cx="12" cy="-6" r="2.4" fill="#fff3c4"/>
-      </g>
-      <!-- cadeira gamer -->
-      <path d="M92 300 L100 118 Q104 58 162 50 L238 50 Q296 58 300 118 L308 300 Z" fill="#23263f"/>
-      <path d="M100 118 Q104 58 162 50 L188 50 L184 300 L92 300 Z" fill="#e62117" opacity=".85"/>
-      <path d="M300 118 Q296 58 238 50 L212 50 L216 300 L308 300 Z" fill="#e62117" opacity=".85"/>
-      <rect x="168" y="58" width="64" height="34" rx="12" fill="#14161f"/>
-      <text x="200" y="81" font-family="Arial Black, Arial" font-size="17" font-weight="900" fill="#37c3ff" text-anchor="middle">LANCHE</text>
-      <g id="st-corpo">
-        <!-- tronco / moletom -->
-        <path d="M112 300 Q120 226 200 218 Q280 226 288 300 Z" fill="#37415c"/>
-        <path d="M172 220 L200 256 L228 220 L218 300 L182 300 Z" fill="#2b3350"/>
-        <path d="M182 262 L218 262 L224 300 L176 300 Z" fill="#2b3350" opacity=".8"/>
-        <circle cx="200" cy="272" r="13" fill="#f2a541"/>
-        <rect x="188" y="270" width="24" height="5" rx="2" fill="#7be04a"/>
-        <g id="st-cabeca">
-          <!-- capuz -->
-          <path d="M128 158 Q122 62 200 54 Q278 62 272 158 Q272 196 250 210 L150 210 Q128 196 128 158 Z" fill="#2f6fd6"/>
-          <path d="M140 150 Q138 76 200 70 Q262 76 260 150" fill="none" stroke="#245aa8" stroke-width="10"/>
-          <!-- rosto -->
-          <ellipse cx="200" cy="146" rx="54" ry="60" fill="#f2c094"/>
-          <!-- boné por baixo do capuz -->
-          <path d="M150 116 Q200 84 250 116 L250 104 Q200 72 150 104 Z" fill="#14161f"/>
-          <path d="M196 96 L292 108 Q296 118 282 120 L198 110 Z" fill="#14161f"/>
-          <circle cx="200" cy="94" r="7" fill="#e62117"/>
-          <!-- máscara -->
-          <path d="M148 154 Q200 136 252 154 L244 202 Q200 222 156 202 Z" fill="#14161f"/>
-          <path d="M164 174 Q200 162 236 174" stroke="#37c3ff" stroke-width="6" fill="none" stroke-linecap="round"/>
-          <circle cx="200" cy="190" r="7" fill="#37c3ff"/>
-          <!-- olhos e sobrancelhas -->
-          <ellipse cx="176" cy="134" rx="9.5" ry="11" fill="#fff"/>
-          <ellipse cx="224" cy="134" rx="9.5" ry="11" fill="#fff"/>
-          <circle id="st-olho-e" cx="176" cy="136" r="5.2" fill="#1b1e2a"/>
-          <circle id="st-olho-d" cx="224" cy="136" r="5.2" fill="#1b1e2a"/>
-          <path d="M162 116 Q176 108 190 116" stroke="#1b1e2a" stroke-width="6" fill="none" stroke-linecap="round"/>
-          <path d="M210 116 Q224 108 238 116" stroke="#1b1e2a" stroke-width="6" fill="none" stroke-linecap="round"/>
-          <!-- fone grande com microfone -->
-          <path d="M136 146 Q132 66 200 62 Q268 66 264 146" stroke="#14161f" stroke-width="17" fill="none"/>
-          <rect x="116" y="122" width="34" height="68" rx="16" fill="#14161f"/>
-          <rect x="250" y="122" width="34" height="68" rx="16" fill="#14161f"/>
-          <circle cx="133" cy="156" r="10" fill="#e62117"/>
-          <circle cx="267" cy="156" r="10" fill="#e62117"/>
-          <circle cx="133" cy="156" r="4.5" fill="#37c3ff"/>
-          <circle cx="267" cy="156" r="4.5" fill="#37c3ff"/>
-          <path d="M262 186 Q250 216 218 216" stroke="#14161f" stroke-width="9" fill="none" stroke-linecap="round"/>
-          <circle cx="214" cy="216" r="9" fill="#14161f"/>
-          <circle cx="214" cy="216" r="3.6" fill="#e62117"/>
-        </g>
-        <g id="st-mao">
-          <path d="M288 300 L302 238" stroke="#37415c" stroke-width="26" stroke-linecap="round"/>
-          <circle cx="306" cy="226" r="18" fill="#f2c094"/>
-          <path d="M294 214 L290 194 M306 210 L306 188 M318 214 L324 194" stroke="#f2c094" stroke-width="9" stroke-linecap="round"/>
-        </g>
-      </g>
-    </svg>
+    <div id="st-centro">
+      <div id="st-moldura">
+        <img id="st-foto" alt="streamer de máscara">
+        <div class="st-palpebra" id="st-palpebra-e"></div>
+        <div class="st-palpebra" id="st-palpebra-d"></div>
+      </div>
+    </div>
     <div id="streamer-fala"></div>
-    <div class="nome-tag">🎮 streamer</div>
   </div>
 
   <!-- jogo -->

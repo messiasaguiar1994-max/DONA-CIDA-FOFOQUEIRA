@@ -108,15 +108,16 @@ container.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xa8d4f0, 30, 85);
 const camera = new THREE.PerspectiveCamera(50, .75, .1, 300);
-camera.userData.dist = 9.6;
+camera.userData.dist = 11.2;
 function redimensiona() {
   const w = container.clientWidth || innerWidth, h = container.clientHeight || innerHeight;
   renderer.setSize(w, h);
   camera.aspect = w / h;
-  // largura visível alvo ~7,6 unid.: plataforma dele + a próxima, sem
-  // afastar demais em tela estreita (área do jogo ~0,84 de aspecto)
-  camera.userData.dist = Math.min(12.5, Math.max(8.4,
-    7.6 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)));
+  // largura visível alvo ~8,8 unid.: menino grande no centro, ilha atual
+  // e a próxima inteiras, céu ao fundo — câmera bem recuada, nada entre
+  // ela e o menino (área do jogo ~0,84 de aspecto em 9:16)
+  camera.userData.dist = Math.min(14, Math.max(9.5,
+    8.8 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)));
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', redimensiona);
@@ -142,9 +143,9 @@ const ceu = new THREE.Mesh(new THREE.SphereGeometry(140, 24, 16), new THREE.Shad
 scene.add(ceu);
 const solMesh = new THREE.Group();
 {
-  const disco = new THREE.Mesh(new THREE.CircleGeometry(3.2, 32),
+  const disco = new THREE.Mesh(new THREE.CircleGeometry(2.1, 32),
     new THREE.MeshBasicMaterial({ color: 0xffe9a8, fog: false }));
-  const brilho = new THREE.Mesh(new THREE.CircleGeometry(5.2, 32),
+  const brilho = new THREE.Mesh(new THREE.CircleGeometry(3.4, 32),
     new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: .35, fog: false }));
   brilho.position.z = -.1;
   solMesh.add(brilho, disco);
@@ -157,12 +158,12 @@ function nuvem() {
   const mat = M(0xffffff, { roughness: 1, flatShading: false });
   const n = 4 + Math.floor(Math.random() * 3);
   for (let i = 0; i < n; i++) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(rnd(.8, 1.7), 14, 10), mat);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(rnd(.55, 1.05), 14, 10), mat);
     b.position.set(i * rnd(.9, 1.3) - n * .55, rnd(-.25, .3), rnd(-.4, .4));
     b.scale.y = .62;
     g.add(b);
   }
-  g.position.set(rnd(-30, 30), rnd(5.5, 11), rnd(-26, -9));
+  g.position.set(rnd(-32, 32), rnd(6.5, 12), rnd(-34, -22));
   g.userData.vel = rnd(.12, .35);
   scene.add(g); nuvens.push(g);
   return g;
@@ -171,8 +172,8 @@ for (let i = 0; i < 16; i++) nuvem();
 // nuvenzinhas baixas perto das plataformas (profundidade)
 for (let i = 0; i < 7; i++) {
   const g = nuvem();
-  g.position.set(rnd(-25, 25), rnd(-4.5, -2.2), rnd(-13, -6));
-  g.scale.setScalar(rnd(1.2, 2));
+  g.position.set(rnd(-25, 25), rnd(-5.5, -3.4), rnd(-20, -14));
+  g.scale.setScalar(rnd(.8, 1.25));
 }
 const passarinhos = [];
 for (let i = 0; i < 6; i++) {
@@ -479,10 +480,10 @@ function criaPlataforma(x) {
   topo.position.y = -.21; topo.receiveShadow = true; topo.castShadow = true; g.add(topo);
   const borda = new THREE.Mesh(new THREE.TorusGeometry(raio * .97, .09, 8, 26), M(0x7be04a));
   borda.rotation.x = Math.PI / 2; borda.position.y = -.04; g.add(borda);
-  const terra = new THREE.Mesh(new THREE.ConeGeometry(raio * .86, rnd(1.7, 2.5), 18), MAT_TERRA);
+  const terra = new THREE.Mesh(new THREE.ConeGeometry(raio * .8, rnd(1.25, 1.75), 18), MAT_TERRA);
   terra.rotation.x = Math.PI; terra.position.y = -.42 - terra.geometry.parameters.height / 2 + .1;
   terra.castShadow = true; g.add(terra);
-  const pedra = bola(.3, 0x8a93a6, rnd(-.5, .5), -1.5, rnd(-.3, .3));
+  const pedra = bola(.26, 0x8a93a6, rnd(-.5, .5), -1.15, rnd(-.3, .3));
   pedra.scale.y = 1.5; g.add(pedra);
   // decorações nas bordas (longe do centro onde ele pousa)
   const decor = new THREE.Group();
@@ -635,9 +636,9 @@ corpoG.add(pecinhas);
 
 // --- acessórios sobre o GLB (camiseta/barriga/shorts/bochechas)
 const acessorios = new THREE.Group();
-const accCamiseta = bola(.37, 0x22c55e, 0, 1.3, .01); accCamiseta.scale.set(1.02, 1.22, .8);
-const accBarriga = bola(.3, 0x22c55e, 0, 1.02, .14); accBarriga.scale.set(1, .92, .92);
-const accShorts = cil(.31, .35, .42, 0x2563eb, 0, .88, 0, 18);
+const accCamiseta = bola(.295, 0x22c55e, 0, 1.32, .01); accCamiseta.scale.set(1.04, 1.28, .74);
+const accBarriga = bola(.235, 0x22c55e, 0, 1.04, .13); accBarriga.scale.set(1, .92, .92);
+const accShorts = cil(.265, .3, .36, 0x2563eb, 0, .9, 0, 18);
 const accBochechaE = bola(.07, 0xffa8a8, -.145, 1.68, .13);
 const accBochechaD = bola(.07, 0xffa8a8, .145, 1.68, .13);
 accBochechaE.scale.set(1, .75, .55); accBochechaD.scale.set(1, .75, .55);
@@ -731,7 +732,8 @@ function carregaGLB64(nome) {
       const buffer = decodificaBase64(texto);
       return await new Promise((resolve, reject) =>
         carregadorGLB.parse(buffer, '', resolve, reject));
-    } catch {
+    } catch (e) {
+      console.warn(`[menino-lanche] falha ao carregar modelo "${nome}":`, e && e.message);
       return null; // fallback: pecinhas/procedural, sem travar o jogo
     } finally {
       progressoCarregamento(0, 1 - feito);
@@ -786,9 +788,14 @@ function tingeRoupa(material) {
 }
 async function carregaMeninoGLB() {
   const gltf = await carregaGLB64('menino');
-  if (!gltf) { progressoCarregamento(0, 1 + Object.keys(CLIPES).length); return; }
+  if (!gltf) {
+    console.warn('[menino-lanche] modelo do menino NAO carregou: usando humano de pecinhas');
+    progressoCarregamento(0, 1 + Object.keys(CLIPES).length); return;
+  }
+  console.log('[menino-lanche] modelo humano carregado');
   {
-    const modelo = normalizaGLB(gltf.scene, 2.05);
+    const modelo = normalizaGLB(gltf.scene, 2.12);
+    modelo.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     modelo.traverse((o) => {
       if (o.isBone) {
         glb.ossos[o.name] = o;
@@ -796,6 +803,7 @@ async function carregaMeninoGLB() {
       }
       if (o.isMesh && o.material && o.material.name === 'MI_Superhero_Male') tingeRoupa(o.material);
     });
+    glb.pelvisRestPos = glb.ossos.pelvis ? glb.ossos.pelvis.position.clone() : null;
     glb.root = modelo;
     glb.mixer = new THREE.AnimationMixer(modelo);
     corpoG.add(modelo);
@@ -821,8 +829,10 @@ async function carregaCabelo() {
     let cabeloClone = null;
     clone.traverse((o) => { if (o.isSkinnedMesh) cabeloClone = o; });
     if (!cabeloClone) return;
-    cabeloClone.bind(corpoMesh[0].skeleton);
-    cabeloClone.castShadow = true;
+    // bindMatrix explícita: sem ela o bind() recalcula os inversos do
+    // esqueleto compartilhado na pose atual e deforma o corpo inteiro
+    cabeloClone.bind(corpoMesh[0].skeleton, corpoMesh[0].bindMatrix);
+    cabeloClone.castShadow = true; cabeloClone.frustumCulled = false;
     if (cabeloClone.material) {
       cabeloClone.material = cabeloClone.material.clone();
       cabeloClone.material.color = new THREE.Color(0x9c6642); // castanho
@@ -843,25 +853,74 @@ const CLIPES = {
   escorregando: 'escorregando', levantando: 'levantando',
 };
 const DANCAS = ['danca_galinha', 'danca_samba', 'danca_gangnam'];
+// Parte dos clipes da biblioteca vem no esqueleto Mixamo (mixamorig*),
+// que NÃO existe no menino — sem converter, ele fica em pose de T.
+// Converte cada trilha: q_alvo(t) = q_repouso_alvo * q_repouso_fonte^-1
+// * q_fonte(t), com os repousos padrão do Mixamo em T-pose.
+const MAPA_MIXAMO = {
+  mixamorigHips: 'pelvis', mixamorigSpine: 'spine_01', mixamorigSpine1: 'spine_02',
+  mixamorigSpine2: 'spine_03', mixamorigNeck: 'neck_01', mixamorigHead: 'Head',
+  mixamorigLeftArm: 'upperarm_l', mixamorigLeftForeArm: 'lowerarm_l', mixamorigLeftHand: 'hand_l',
+  mixamorigRightArm: 'upperarm_r', mixamorigRightForeArm: 'lowerarm_r', mixamorigRightHand: 'hand_r',
+  mixamorigLeftUpLeg: 'thigh_l', mixamorigLeftLeg: 'calf_l', mixamorigLeftFoot: 'foot_l',
+  mixamorigLeftToeBase: 'ball_l',
+  mixamorigRightUpLeg: 'thigh_r', mixamorigRightLeg: 'calf_r', mixamorigRightFoot: 'foot_r',
+  mixamorigRightToeBase: 'ball_r',
+};
+// repouso local padrão do Mixamo (identidade, exceto pernas/pés)
+const REPOUSO_MIXAMO = {
+  mixamorigLeftArm: [0, 0, .7071, .7071], mixamorigRightArm: [0, 0, -.7071, .7071],
+  mixamorigLeftUpLeg: [0, 0, 1, 0], mixamorigRightUpLeg: [0, 0, 1, 0],
+  mixamorigLeftFoot: [.55, 0, 0, .835], mixamorigRightFoot: [.55, 0, 0, .835],
+  mixamorigLeftToeBase: [.335, 0, 0, .942], mixamorigRightToeBase: [.335, 0, 0, .942],
+};
+function converteClipeMixamo(clip) {
+  if (!clip.tracks.some((t) => t.name.startsWith('mixamorig'))) return clip;
+  const trilhas = [];
+  const qFonte = new THREE.Quaternion(), qAlvo = new THREE.Quaternion();
+  for (const trilha of clip.tracks) {
+    const [ossoFonte, prop] = [trilha.name.slice(0, trilha.name.lastIndexOf('.')),
+      trilha.name.slice(trilha.name.lastIndexOf('.') + 1)];
+    const ossoAlvo = MAPA_MIXAMO[ossoFonte];
+    if (!ossoAlvo || !glb.ossos[ossoAlvo]) continue; // ombros/dedos: ficam no repouso
+    if (prop === 'position') {
+      // só o sobe-e-desce do quadril (cm -> m), no eixo local da pelvis;
+      // quem anda de verdade é o piloto
+      if (ossoFonte !== 'mixamorigHips') continue;
+      const repouso = glb.ossos.pelvis.position;
+      const v = trilha.values, valores = new Float32Array(v.length);
+      const y0 = v[1];
+      for (let i = 0; i < v.length; i += 3) {
+        valores[i] = repouso.x + (v[i] - v[0]) * .01;
+        valores[i + 1] = repouso.y;
+        valores[i + 2] = repouso.z + (v[i + 1] - y0) * .01;
+      }
+      trilhas.push(new THREE.VectorKeyframeTrack('pelvis.position', trilha.times, valores));
+    } else if (prop === 'quaternion') {
+      const repousoAlvo = glb.rest[ossoAlvo] || new THREE.Quaternion();
+      const repousoFonte = new THREE.Quaternion(...(REPOUSO_MIXAMO[ossoFonte] || [0, 0, 0, 1])).invert();
+      const v = trilha.values, valores = new Float32Array(v.length);
+      for (let i = 0; i < v.length; i += 4) {
+        qFonte.set(v[i], v[i + 1], v[i + 2], v[i + 3]);
+        qAlvo.copy(repousoAlvo).multiply(repousoFonte).multiply(qFonte).normalize();
+        valores.set([qAlvo.x, qAlvo.y, qAlvo.z, qAlvo.w], i);
+      }
+      trilhas.push(new THREE.QuaternionKeyframeTrack(`${ossoAlvo}.quaternion`, trilha.times, valores));
+    }
+  }
+  console.log(`[menino-lanche] clipe "${clip.name}" convertido do Mixamo (${trilhas.length} trilhas)`);
+  return new THREE.AnimationClip(clip.name, clip.duration, trilhas);
+}
 async function carregaAnimacoes() {
   const entradas = Object.entries(CLIPES);
   await Promise.all(entradas.map(async ([nome, arquivo]) => {
     const g = await carregaGLB64(`anim/${arquivo}`);
     if (!g) return;
     {
-      const clip = g.animations && g.animations[0];
+      let clip = g.animations && g.animations[0];
       if (!clip || !glb.mixer) return;
-      // tira o deslocamento horizontal (root/pelvis): quem anda é o piloto
-      for (const trilha of clip.tracks) {
-        if (!trilha.name.endsWith('.position')) continue;
-        const osso = trilha.name.split('.')[0];
-        const v = trilha.values;
-        if (osso === 'root') { for (let i = 0; i < v.length; i++) v[i] = 0; }
-        else if (osso === 'pelvis') {
-          const x0 = v[0], z0 = v[2];
-          for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
-        }
-      }
+      clip = converteClipeMixamo(clip);
+      clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.position'));
       const acao = glb.mixer.clipAction(clip);
       acao.enabled = true;
       glb.acoes[nome] = acao;
@@ -968,8 +1027,8 @@ function aplicaPesoVisual(forca = false) {
   }
   // acessórios/pecinhas: barriga e bochechas crescem mais que o resto
   accBarriga.scale.set(1 + .85 * f, .92 + .3 * f, .92 + .8 * f);
-  accBarriga.position.z = .14 + .16 * f;
-  accCamiseta.scale.set(1.02 + .35 * f, 1.22, .8 + .3 * f);
+  accBarriga.position.z = .13 + .15 * f;
+  accCamiseta.scale.set(1.04 + .38 * f, 1.28, .74 + .34 * f);
   accShorts.scale.set(1 + .45 * f, 1, 1 + .45 * f);
   const bochecha = .55 + 1.15 * f;
   accBochechaE.scale.set(bochecha, .75 * bochecha, .55 * bochecha);
@@ -1990,6 +2049,40 @@ function animaPecinhas(t, dt) {
 }
 
 // ---------------------------------------------------------------- facecam viva
+// foto real do streamer (public/streamer.b64, JPEG em base64 porque o
+// push do GitHub só aceita texto); se falhar, fundo simples sem quebrar
+(async () => {
+  const fc = $('facecam'), img = $('st-foto');
+  try {
+    const r = await fetch('streamer.b64');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const texto = (await r.text()).replace(/\s+/g, '');
+    img.src = `data:image/jpeg;base64,${texto}`;
+    await img.decode();
+    console.log('[menino-lanche] foto do streamer carregada');
+  } catch (e) {
+    console.warn('[menino-lanche] foto do streamer nao carregou:', e && e.message);
+    fc.classList.add('sem-foto');
+    if (img) img.remove();
+  }
+})();
+// piscar natural a cada 2,5-5 s (pálpebras sobre os olhos da foto)
+(function pisca() {
+  setTimeout(() => {
+    const fc = $('facecam');
+    if (!fc.classList.contains('rindo')) {
+      fc.classList.add('piscando');
+      setTimeout(() => fc.classList.remove('piscando'), 130);
+      if (Math.random() < .18) { // piscada dupla ocasional
+        setTimeout(() => {
+          fc.classList.add('piscando');
+          setTimeout(() => fc.classList.remove('piscando'), 130);
+        }, 260);
+      }
+    }
+    pisca();
+  }, 2500 + Math.random() * 2500);
+})();
 setInterval(() => {
   const fc = $('facecam');
   if (fc.classList.contains('rindo') || fc.classList.contains('falando')) return;
@@ -2067,7 +2160,7 @@ redimensiona();
 // ---------------------------------------------------------------- laço principal
 const relogio = new THREE.Clock();
 let tGlobal = 0, proxPassarinho = 6;
-const camAlvo = new THREE.Vector3(1.15, 1.35, 0); // já enquadrado no menino
+const camAlvo = new THREE.Vector3(1.05, 1.05, 0); // já enquadrado no menino
 function anima() {
   requestAnimationFrame(anima);
   const dt = Math.min(relogio.getDelta(), .05);
@@ -2107,11 +2200,12 @@ function anima() {
   // barriga balançando no pulo quando pesado
   if (acessorios.visible) {
     const balanco = menino.estado === 'pulando' ? Math.sin(t * 9) * .05 * f : Math.sin(t * 2.4) * .015 * f;
-    accBarriga.position.y = 1.02 + balanco;
+    accBarriga.position.y = 1.04 + balanco;
   }
 
   animBase();
   if (glb.mixer) glb.mixer.update(dt);
+  if (glb.pelvisRestPos && glb.ossos.pelvis) glb.ossos.pelvis.position.copy(glb.pelvisRestPos);
   if (glb.carregou) aplicaPesoVisual(); // escala dos ossos por cima do mixer
   overlayProcedural(t);
   animaPecinhas(t, dt);
@@ -2188,13 +2282,14 @@ function anima() {
   }
 
   // câmera de lado/frente levemente inclinada, acompanhando o menino
-  const alvoX = menino.pos.x + 1.15;
-  const alvoY = clamp(menino.pos.y, -2.6, 3.2) + 1.35;
+  const alvoX = menino.pos.x + 1.05;
+  const alvoY = clamp(menino.pos.y, -2.6, 3.2) + 1.05;
   camAlvo.x = lerp(camAlvo.x, alvoX, Math.min(1, dt * 3.2));
   camAlvo.y = lerp(camAlvo.y, alvoY, Math.min(1, dt * 2.6));
-  camera.position.set(camAlvo.x - .6, camAlvo.y + 1.15, camera.userData.dist);
+  camera.position.set(camAlvo.x - .8, camAlvo.y + 1.9, camera.userData.dist);
   camera.lookAt(camAlvo.x, camAlvo.y, 0);
 
   renderer.render(scene, camera);
 }
+window.__meninoDebug = { glb, menino, corpoG, acessorios, pecinhas, camera };
 anima();
