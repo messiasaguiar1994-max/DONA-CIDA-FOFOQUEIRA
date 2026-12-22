@@ -28,7 +28,8 @@
     color: #bfe9ff; font: 900 calc(var(--u) * 6) Arial; }
   /* moldura com a proporção exata da foto (1681x936): cobre a área como
      object-fit cover, mas as pálpebras acompanham o corte em % */
-  #st-centro { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #st-centro { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    perspective: 900px; } /* leve 3D p/ ele parecer inclinado olhando o jogo */
   #st-moldura { position: relative; flex: none; aspect-ratio: 1681 / 936;
     width: max(100cqw, calc(100cqh * 1.796));
     transform-origin: 51% 74%; /* base do pescoço */
@@ -38,15 +39,15 @@
   /* pálpebras sobre os olhos da foto (calibradas: olhos em ~45%/57% x, 38,5% y) */
   .st-palpebra { position: absolute; top: 35.6%; width: 5.0%; height: 4.0%;
     border-radius: 50% 50% 46% 46%;
-    background: linear-gradient(180deg, #d99a6c 0%, #eab086 55%, #e2a276 100%);
-    border-bottom: .35cqh solid rgba(60,32,18,.85);
-    transform: scaleY(0); transform-origin: 50% 0%;
+    background: linear-gradient(180deg, #c98d5f 0%, #dfa87b 55%, #d29a6e 100%);
+    border-bottom: .22cqh solid rgba(90,50,30,.5);
+    transform: scaleY(.20); transform-origin: 50% 0%; /* repouso: olhar baixo, pálpebras descidas */
     transition: transform .07s ease-in; pointer-events: none; }
   #st-palpebra-e { left: 42.35%; }
   #st-palpebra-d { left: 54.85%; }
   #facecam.piscando .st-palpebra { transform: scaleY(1); }
   /* sorrir/rir: olhos apertam */
-  #facecam.rindo .st-palpebra { transform: scaleY(.48); }
+  #facecam.rindo .st-palpebra { transform: scaleY(.55); }
   /* movimentos do pescoço/cabeça sobre a foto */
   #facecam.olha-esq #st-moldura { animation: st-respira 3.4s ease-in-out infinite, st-olha-esq 1.6s ease-in-out; }
   #facecam.olha-dir #st-moldura { animation: st-respira 3.4s ease-in-out infinite, st-olha-dir 1.6s ease-in-out; }
@@ -54,20 +55,23 @@
   #facecam.acenando #st-moldura { animation: st-acena .45s ease-in-out 4; }
   #facecam.falando #st-moldura { animation: st-fala .42s ease-in-out infinite alternate; }
   #facecam.rindo #st-moldura { animation: st-ri .15s ease-in-out infinite; }
-  @keyframes st-respira { 0%,100% { transform: translateY(0) scale(1.012); }
-    50% { transform: translateY(-.45%) scale(1.02); } }
+  /* base de todos os movimentos: cabeça inclinada p/ frente/baixo
+     (rotateX a partir da base do pescoço) e moldura descida, como
+     quem olha para o jogo na parte de baixo da tela */
+  @keyframes st-respira { 0%,100% { transform: translateY(1.6%) scale(1.015) rotateX(-6deg); }
+    50% { transform: translateY(1.15%) scale(1.023) rotateX(-6.6deg); } }
   @keyframes st-olha-esq { 0%,100% { rotate: 0deg; translate: 0 0; }
     25%,75% { rotate: -1.7deg; translate: -1.1% .25%; } }
   @keyframes st-olha-dir { 0%,100% { rotate: 0deg; translate: 0 0; }
     25%,75% { rotate: 1.7deg; translate: 1.1% .25%; } }
-  @keyframes st-acena { 0%,100% { transform: translateY(0) scale(1.015) rotate(0deg); }
-    50% { transform: translateY(.7%) scale(1.015) rotate(.8deg); } }
-  @keyframes st-fala { from { transform: translateY(0) scale(1.015) rotate(-.55deg); }
-    to { transform: translateY(.55%) scale(1.018) rotate(.55deg); } }
-  @keyframes st-ri { 0%,100% { transform: translate(0,-.6%) scale(1.02) rotate(-1.1deg); }
-    25% { transform: translate(-.35%,-1.15%) scale(1.02) rotate(-1.7deg); }
-    50% { transform: translate(.3%,-.75%) scale(1.02) rotate(-.5deg); }
-    75% { transform: translate(-.25%,-1.3%) scale(1.02) rotate(-1.5deg); } }
+  @keyframes st-acena { 0%,100% { transform: translateY(1.6%) scale(1.018) rotateX(-6deg) rotate(0deg); }
+    50% { transform: translateY(2.3%) scale(1.018) rotateX(-8deg) rotate(.8deg); } }
+  @keyframes st-fala { from { transform: translateY(1.6%) scale(1.018) rotateX(-6deg) rotate(-.55deg); }
+    to { transform: translateY(2.15%) scale(1.021) rotateX(-7.2deg) rotate(.55deg); } }
+  @keyframes st-ri { 0%,100% { transform: translate(0,1%) scale(1.023) rotateX(-5deg) rotate(-1.1deg); }
+    25% { transform: translate(-.35%,.45%) scale(1.023) rotateX(-4.4deg) rotate(-1.7deg); }
+    50% { transform: translate(.3%,.85%) scale(1.023) rotateX(-5.4deg) rotate(-.5deg); }
+    75% { transform: translate(-.25%,.3%) scale(1.023) rotateX(-4.2deg) rotate(-1.5deg); } }
   #streamer-fala { position: absolute; left: calc(var(--u) * 2.4); bottom: calc(var(--u) * 2); z-index: 4;
     max-width: 72%; background: #eaf6ff; border: calc(var(--u) * .55) solid #37c3ff; border-radius: calc(var(--u) * 2.6);
     padding: calc(var(--u) * 1.4) calc(var(--u) * 2.2); color: #12263a; font: 800 calc(var(--u) * 4.1) Arial; line-height: 1.25;

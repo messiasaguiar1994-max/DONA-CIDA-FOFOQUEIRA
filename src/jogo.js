@@ -55,6 +55,10 @@ const PARAM = {
 const ORDEM_CENAS = ['gigante', 'chuva', 'trampolim', 'salada', 'combo', 'rei'];
 const CENAS_ORD = ORDEM_CENAS.map((chave) => ({ chave, ...CENAS[chave] }));
 const DUR_CENA = { gigante: 6, chuva: 7, trampolim: 7, salada: 6.5, combo: 8, rei: 9, lanche: 5 };
+// ritmo geral ~1,6x mais rápido (pedido do Messias): pulo/esperas do
+// piloto encurtados na fonte, relógio das cenas 1,35x (chip continua
+// legível) e festa 1,25x; engordar ainda pesa, mas não arrasta
+const RITMO_CENA = 1.35, RITMO_FESTA = 1.25;
 
 // ---------------------------------------------------------------- utilidades
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -594,7 +598,7 @@ meninoG.add(corpoG);
 scene.add(meninoG);
 const menino = {
   pos: new THREE.Vector3(0, 0, 0), dirY: .55,
-  estado: 'parado', tEstado: 0, espera: 1.1,
+  estado: 'parado', tEstado: 0, espera: .6,
   de: new THREE.Vector3(), para: new THREE.Vector3(), durPulo: 1, alturaPulo: 1.6,
   platAtual: plataformas[0], platAlvo: null,
   comendo: 0, dancando: 0, caindo: 0, falando: false,
@@ -987,6 +991,7 @@ async function carregaAnimacoes() {
 // ex.: aterrissando começa caindo de 3 m, mas ele já pousou
 function tocaAnim(nome, { loop = true, segundos = 0, timeScale = 1, fade = .35, inicio = 0 } = {}) {
   nome = APELIDOS_ANIM[nome] || nome;
+  if (nome === 'corrida_bebada') timeScale *= 1.35; // corrida no ritmo novo
   const acao = glb.acoes[nome];
   if (!acao) return false;
   if (segundos > 0) { glb.overrideAte = performance.now() + segundos * 1000; glb.overrideNome = nome; }
@@ -1409,12 +1414,12 @@ function pouso(plat, forca = 1) {
   // o pulo mutante já termina pousando e levantando; pesado ganha o
   // reforço da aterrissagem pesada por cima do fim do clipe
   if (pesado) {
-    tocaAnim('aterrissando_pesado', { segundos: 1.05, timeScale: 1.25, loop: false, fade: .14 });
+    tocaAnim('aterrissando_pesado', { segundos: .7, timeScale: 1.7, loop: false, fade: .12 });
   } else if (!temAnim('pulo_mutante')) {
-    tocaAnim('aterrissando', { segundos: .95, timeScale: 1.35, loop: false, fade: .14, inicio: .42 });
+    tocaAnim('aterrissando', { segundos: .65, timeScale: 1.8, loop: false, fade: .12, inicio: .42 });
   }
   if (gordura() > .62 && Math.random() < .45) {
-    setTimeout(() => tocaAnim('equilibrando', { segundos: 1.6, timeScale: 1.15 }), 650);
+    setTimeout(() => tocaAnim('equilibrando', { segundos: 1.1, timeScale: 1.45 }), 420);
   }
 }
 function comeComidaPlat(plat) {
@@ -1438,8 +1443,11 @@ function iniciaPulo(alvo) {
   const dist = menino.de.distanceTo(menino.para);
   // duração casada com o clipe do pulo mutante (agacha, voa, pousa):
   // ele demora mais e voa mais baixo conforme engorda
-  menino.durPulo = (1.5 + dist * .07) * (1 + gordura() * .4);
-  menino.alturaPulo = 1.15 - gordura() * .3;
+  // ~1,6x mais rápido que antes (magrinho ~1,1 s, gordão ~1,45 s);
+  // o timeScale do clipe é derivado daqui, então o pulo mutante
+  // acelera junto, inteiro, sem corte nem câmera lenta
+  menino.durPulo = (.95 + dist * .045) * (1 + gordura() * .28);
+  menino.alturaPulo = 1.08 - gordura() * .24;
   menino.estado = 'pulando';
   menino.tEstado = 0;
   menino.agacha = .22;
@@ -1447,7 +1455,7 @@ function iniciaPulo(alvo) {
   const acaoPulo = glb.acoes.pulo_mutante;
   const tsPulo = acaoPulo ? acaoPulo.getClip().duration / menino.durPulo : 1;
   if (!tocaAnim('pulo_mutante', { segundos: menino.durPulo, timeScale: tsPulo, loop: false, fade: .18 })) {
-    tocaAnim('parado_feliz', { segundos: menino.durPulo, timeScale: .7, fade: .18 });
+    tocaAnim('parado_feliz', { segundos: menino.durPulo, timeScale: 1.1, fade: .15 });
   }
 }
 function atualizaPiloto(dt) {
@@ -1470,18 +1478,18 @@ function atualizaPiloto(dt) {
       menino.platAtual = menino.platAlvo;
       pouso(menino.platAtual);
       if (menino.platAtual.comida) {
-        menino.estado = 'comendo'; menino.tEstado = 0; menino.espera = 1.05;
+        menino.estado = 'comendo'; menino.tEstado = 0; menino.espera = .62;
         comeComidaPlat(menino.platAtual);
       } else {
         menino.estado = 'parado'; menino.tEstado = 0;
-        menino.espera = rnd(.55, 1.15) * (1 + gordura() * .35);
+        menino.espera = rnd(.28, .62) * (1 + gordura() * .22);
       }
     }
   } else if (menino.estado === 'comendo') {
     if (menino.tEstado >= menino.espera) {
       menino.estado = 'parado'; menino.tEstado = 0;
-      menino.espera = rnd(.35, .75);
-      if (menino.faseVisual >= 2) tocaAnim('andando_feliz', { segundos: 1.1, timeScale: 1.1 });
+      menino.espera = rnd(.18, .42);
+      if (menino.faseVisual >= 2) tocaAnim('andando_feliz', { segundos: .8, timeScale: 1.45 });
     }
   }
 }
@@ -1861,11 +1869,11 @@ function encerraCena() {
   // volta ao piloto na plataforma mais perto (à frente se ficou entre duas)
   const ordenadas = platPorX();
   menino.platAtual = ordenadas.find((p) => p.g.position.x >= menino.pos.x - 1.2) || ordenadas[ordenadas.length - 1];
-  menino.estado = 'parado'; menino.tEstado = 0; menino.espera = .8;
+  menino.estado = 'parado'; menino.tEstado = 0; menino.espera = .45;
   menino.dirY = .55; menino.comendo = 0; menino.abracando = 0;
   if (c.dados.id != null && souResponsavel() && sock) sock.emit('cenaFim', { id: c.dados.id });
-  if (festaPendente && !filaCenas.length) setTimeout(iniciaFesta, 500);
-  else setTimeout(processaCenas, 500);
+  if (festaPendente && !filaCenas.length) setTimeout(iniciaFesta, 320);
+  else setTimeout(processaCenas, 320);
 }
 
 // ---------------------------------------------------------------- festa da meta (130 kg)
@@ -1939,12 +1947,12 @@ function atualizaFesta(dt) {
     menino.platAtual = nova;
     menino.pos.set(nova.g.position.x - .25, nova.baseY, nova.g.position.z + .1);
     menino.dirY = .55;
-    menino.estado = 'parado'; menino.tEstado = 0; menino.espera = 1;
+    menino.estado = 'parado'; menino.tEstado = 0; menino.espera = .55;
     menino.kgVisual = PESO_INICIAL;
     aplicaPesoVisual(true);
     festaRodando = null;
     document.body.classList.remove('cena-ativa');
-    setTimeout(processaCenas, 400);
+    setTimeout(processaCenas, 280);
   }
 }
 
@@ -1956,7 +1964,7 @@ function recebePeso(peso, bateu, novaRodada) {
     atualizaBalanca(peso);
     menino.kgServidor = peso.kg;
     festaPendente = true;
-    if (!cenaRodando && !filaCenas.length && !festaRodando) setTimeout(iniciaFesta, 700);
+    if (!cenaRodando && !filaCenas.length && !festaRodando) setTimeout(iniciaFesta, 450);
     return;
   }
   if (novaRodada || festaPendente || festaRodando) { pesoAposFesta = peso; return; }
@@ -2002,13 +2010,13 @@ function animBase() {
   if (festaRodando || cenaRodando) return;
   const f = gordura();
   if (menino.estado === 'pulando') {
-    if (!temAnim('pulo_mutante')) tocaAnim('parado_feliz', { timeScale: .7 });
+    if (!temAnim('pulo_mutante')) tocaAnim('parado_feliz', { timeScale: 1.1 });
   } else if (menino.estado === 'comendo' || performance.now() < menino.felizAte) {
-    tocaAnim('parado_feliz', { timeScale: 1.05 });
+    tocaAnim('parado_feliz', { timeScale: 1.35 });
   } else if (menino.faseVisual >= 2) {
-    if (!tocaAnim('parado_feliz', { timeScale: .95 })) tocaAnim('andando_feliz', { timeScale: .9 });
+    if (!tocaAnim('parado_feliz', { timeScale: 1.2 })) tocaAnim('andando_feliz', { timeScale: 1.2 });
   } else {
-    tocaAnim('parado_feliz', { timeScale: .9 });
+    tocaAnim('parado_feliz', { timeScale: 1.15 });
   }
 }
 // Overlay procedural sobre o GLB, aplicado após o mixer (ossos Mixamo).
@@ -2030,8 +2038,8 @@ function overlayProcedural(t) {
   giraOsso('mixamorigRightShoulder', respira * .02, 0, 0);
   if (menino.comendo > 0) {
     // mão direita levando o hambúrguer à boca, mastigando de boca cheia
-    const mastiga = Math.sin(t * 11);
-    giraOsso('mixamorigHead', .18 + mastiga * .11, Math.sin(t * 5.5) * .05, Math.sin(t * 5.5) * .05);
+    const mastiga = Math.sin(t * 15);
+    giraOsso('mixamorigHead', .18 + mastiga * .11, Math.sin(t * 7.5) * .05, Math.sin(t * 7.5) * .05);
     giraOsso('mixamorigRightArm', .62 + mastiga * .10, 0, -.22);
     giraOsso('mixamorigRightForeArm', 1.58 + mastiga * .16, 0, 0);
     giraOsso('mixamorigLeftArm', .38, 0, .18);
@@ -2253,27 +2261,27 @@ function anima() {
 
   atualizaPiloto(dt);
   if (cenaRodando) {
-    cenaRodando.t += dt;
-    try { cenaRodando.impl.update(cenaRodando, dt); } catch (e) { console.warn('cena update', e); }
+    cenaRodando.t += dt * RITMO_CENA;
+    try { cenaRodando.impl.update(cenaRodando, dt * RITMO_CENA); } catch (e) { console.warn('cena update', e); }
     if (cenaRodando.t >= cenaRodando.dur) encerraCena();
   }
-  atualizaFesta(dt);
+  atualizaFesta(dt * RITMO_FESTA);
 
   // peso visual persegue o do servidor (engorda durante a cena)
   const difKg = menino.kgServidor - menino.kgVisual;
   if (Math.abs(difKg) > .01) {
-    const passo = clamp(difKg * dt * .8, -dt * 9, dt * 9);
+    const passo = clamp(difKg * dt * 1.15, -dt * 14, dt * 14);
     menino.kgVisual += Math.abs(passo) < Math.abs(difKg) ? passo : difKg;
     aplicaPesoVisual();
   }
-  if (menino.comendo > 0) menino.comendo -= dt;
+  if (menino.comendo > 0) menino.comendo -= dt * 1.45;
   if (menino.dancando > 0) menino.dancando -= dt;
   if (menino.caindo > 0) menino.caindo -= dt;
   if (menino.abracando > 0) menino.abracando -= dt;
 
   // posição/agachada do menino
   meninoG.position.copy(menino.pos);
-  meninoG.rotation.y = lerp(meninoG.rotation.y, menino.dirY, Math.min(1, dt * 7));
+  meninoG.rotation.y = lerp(meninoG.rotation.y, menino.dirY, 1 - Math.exp(-dt * 10));
   let squash = 1;
   if (menino.agacha > 0) {
     menino.agacha -= dt;
@@ -2285,7 +2293,7 @@ function anima() {
   // inclinação para a frente durante o arco do pulo
   const inclinaAlvo = menino.estado === 'pulando' && !cenaRodando
     ? -.11 * Math.sin(clamp(menino.tEstado / menino.durPulo, 0, 1) * Math.PI) : 0;
-  corpoG.rotation.z = lerp(corpoG.rotation.z, inclinaAlvo, Math.min(1, dt * 8));
+  corpoG.rotation.z = lerp(corpoG.rotation.z, inclinaAlvo, 1 - Math.exp(-dt * 12));
 
   animBase();
   if (glb.mixer) glb.mixer.update(dt);
@@ -2376,10 +2384,12 @@ function anima() {
   // quadro); nas cenas/festa recua um pouco para caber o prop gigante
   const alvoX = menino.pos.x + 1.08;
   const alvoY = clamp(menino.pos.y, -2.6, 3.2) + .98;
-  camAlvo.x = lerp(camAlvo.x, alvoX, Math.min(1, dt * 3.4));
-  camAlvo.y = lerp(camAlvo.y, alvoY, Math.min(1, dt * 2.8));
+  // suavização exponencial (independe do fps): acompanha o ritmo
+  // novo sem tranco nem atraso
+  camAlvo.x = lerp(camAlvo.x, alvoX, 1 - Math.exp(-dt * 5.4));
+  camAlvo.y = lerp(camAlvo.y, alvoY, 1 - Math.exp(-dt * 4.4));
   const distAlvo = camera.userData.distAlvo * ((cenaRodando || festaRodando) ? 1.28 : 1);
-  camera.userData.dist = lerp(camera.userData.dist, distAlvo, Math.min(1, dt * 2.2));
+  camera.userData.dist = lerp(camera.userData.dist, distAlvo, 1 - Math.exp(-dt * 3.4));
   camera.position.set(camAlvo.x - .55, camAlvo.y + 1.35, camera.userData.dist);
   camera.lookAt(camAlvo.x, camAlvo.y, 0);
 
