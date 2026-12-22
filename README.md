@@ -73,7 +73,14 @@ genérica, nunca pede presente nem fala nome de presente, e não repete
 frases (memória das últimas 12 falas no prompt; frases prontas em
 baralho por cena/intensidade). Cooldown de só 3 s entre falas dele; se
 houver cena tocando, ele responde logo depois dela. Os lanchinhos das plataformas também
-somam frações (hambúrguer +0,40 kg, batata +0,20, refri +0,15).
+somam frações (hambúrguer +0,40 kg, batata +0,20, refri +0,15) e disparam
+**sons ASMR reais** ao serem coletados: hambúrguer e batata têm som
+próprio, refri alterna entre os dois; as cenas de comilança (hambúrguer
+gigante/Rei/lanche surpresa, chuva de batata, trampolim e combo) também
+tocam os ASMR acompanhando a ação, com no máximo 2 sons simultâneos,
+variação leve de pitch/volume e volume reduzido enquanto o streamer fala.
+Os MP3 ficam em texto base64 em `public/sons/*.b64`, baixados uma vez e
+decodificados via Web Audio depois do desbloqueio de áudio.
 
 ## Peso persistente
 

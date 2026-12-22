@@ -1093,17 +1093,196 @@ let papelConhecido = false, papelVoz = false, iniciado = false;
 const souResponsavel = () => (papelConhecido ? papelVoz : iniciado);
 const somPermitido = () => iniciado && (!papelConhecido || papelVoz) && PARAM.volume > 0;
 
-// ---------------------------------------------------------------- sons sintetizados
-let actx = null, ganhoMestre = null;
+// ---------------------------------------------------------------- sons
+let actx = null, ganhoMestre = null, ganhoASMR = null, ganhoFundo = null;
+let streamerFalando = false;
 function audioCtx() {
   if (!actx) {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     ganhoMestre = actx.createGain();
     ganhoMestre.gain.value = PARAM.volume;
     ganhoMestre.connect(actx.destination);
+    // canal próprio do ASMR: dá para abaixar na hora quando o streamer
+    // começa a falar, sem mexer nos outros sons do jogo
+    ganhoASMR = actx.createGain();
+    ganhoASMR.gain.value = streamerFalando ? .42 : 1;
+    ganhoASMR.connect(ganhoMestre);
+    ganhoFundo = actx.createGain();
+    ganhoFundo.gain.value = 0;
+    ganhoFundo.connect(ganhoMestre);
+    preparaSonsASMR();
+    iniciaSomFundo();
   }
   if (actx.state === 'suspended') actx.resume();
   return actx;
+}
+
+// Sons ASMR reais mandados pelo Messias. Os MP3 vão como texto base64 em
+// public/sons/*.b64 (push só aceita texto), são baixados UMA vez e
+// decodificados para AudioBuffer só depois do desbloqueio de áudio
+// (clique inicial ou auto=1); cada coleta só cria um BufferSource novo.
+const ARQUIVOS_ASMR = {
+  hamburguer: 'sons/som-hamburguer.b64?v=1',
+  batata: 'sons/som-batata.b64?v=1',
+  pulo: 'sons/som-pulo.b64?v=1',
+  surpresa: 'sons/som-surpresa.b64?v=1',
+  pam: 'sons/som-pam.b64?v=1',
+  grande: 'sons/som-grande.b64?v=1',
+};
+// o som de batata veio bem mais alto que o de hambúrguer; os ganhos
+// abaixo igualam os dois num volume ASMR presente, sem estourar
+const VOLUME_ASMR = { hamburguer: .78, batata: .48, pulo: .5, surpresa: .62, pam: .42, grande: .55 };
+const sonsASMR = {
+  buffers: {}, downloads: {}, decodificando: null, carregados: false,
+  ativos: 0, totalTocados: 0, ultimo: null, ultimoInicio: 0, alterna: 0,
+  totais: {}, ativosPorNome: {}, ultimoInicioPorNome: {}, ultimoRate: 1, ultimoPuloEm: -99,
+};
+function baixaSomASMR(nome) {
+  if (!sonsASMR.downloads[nome]) {
+    sonsASMR.downloads[nome] = fetch(ARQUIVOS_ASMR[nome])
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
+      .then((b64) => {
+        const bin = atob(b64.replace(/\s+/g, ''));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes.buffer;
+      })
+      .catch((e) => {
+        console.warn('[menino-lanche] som ASMR nao baixou:', nome, e && e.message);
+        return null;
+      });
+  }
+  return sonsASMR.downloads[nome];
+}
+Object.keys(ARQUIVOS_ASMR).forEach(baixaSomASMR); // baixa 1x; tocar não baixa de novo
+function decodificaAudio(ctx, arrayBuffer) {
+  return new Promise((resolve, reject) => {
+    let feito = false;
+    const ok = (buf) => { if (!feito) { feito = true; resolve(buf); } };
+    const erro = (e) => { if (!feito) { feito = true; reject(e); } };
+    try {
+      const p = ctx.decodeAudioData(arrayBuffer, ok, erro);
+      if (p && p.then) p.then(ok, erro);
+    } catch (e) { erro(e); }
+  });
+}
+function preparaSonsASMR() {
+  if (!actx || sonsASMR.carregados) return Promise.resolve(sonsASMR.carregados);
+  if (!sonsASMR.decodificando) {
+    const ctx = actx;
+    sonsASMR.decodificando = Promise.all(Object.keys(ARQUIVOS_ASMR).map(async (nome) => {
+      if (sonsASMR.buffers[nome]) return true;
+      const dados = await baixaSomASMR(nome);
+      if (!dados) return false;
+      try {
+        sonsASMR.buffers[nome] = await decodificaAudio(ctx, dados.slice(0));
+        return true;
+      } catch (e) {
+        console.warn('[menino-lanche] som ASMR nao decodificou:', nome, e && e.message);
+        return false;
+      }
+    })).then((resultados) => {
+      sonsASMR.carregados = resultados.every(Boolean);
+      if (sonsASMR.carregados) console.log('[menino-lanche] sons ASMR carregados');
+      return sonsASMR.carregados;
+    }).finally(() => { sonsASMR.decodificando = null; });
+  }
+  return sonsASMR.decodificando;
+}
+function ajustaVolumeASMR() {
+  if (!actx || !ganhoASMR) return;
+  const alvo = streamerFalando ? .42 : 1;
+  try { ganhoASMR.gain.setTargetAtTime(alvo, actx.currentTime, .08); }
+  catch { ganhoASMR.gain.value = alvo; }
+  ajustaVolumeFundo();
+}
+// som de fundo em loop (funny cartoon): bem baixinho, abaixa mais quando
+// o streamer fala ou numa cena grande, e volta suave depois
+const somFundo = { tocando: false, fonte: null, duckAte: 0, volumeAtual: 0 };
+const VOLUME_FUNDO = .15;
+function ajustaVolumeFundo() {
+  if (!actx || !ganhoFundo) return;
+  const duckCena = performance.now() < somFundo.duckAte;
+  const alvo = streamerFalando ? VOLUME_FUNDO * .3 : duckCena ? VOLUME_FUNDO * .45 : VOLUME_FUNDO;
+  somFundo.volumeAtual = alvo;
+  try { ganhoFundo.gain.setTargetAtTime(alvo, actx.currentTime, .35); }
+  catch { ganhoFundo.gain.value = alvo; }
+}
+async function iniciaSomFundo() {
+  if (!actx || somFundo.tocando || somFundo.carregando) return;
+  somFundo.carregando = true;
+  try {
+    const r = await fetch('sons/som-fundo.b64?v=1');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const bin = atob((await r.text()).replace(/\s+/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const buffer = await decodificaAudio(actx, bytes.buffer);
+    if (somFundo.tocando) return;
+    const src = actx.createBufferSource();
+    src.buffer = buffer; src.loop = true;
+    src.connect(ganhoFundo);
+    src.start();
+    somFundo.fonte = src; somFundo.tocando = true;
+    ajustaVolumeFundo(); // fade-in suave via setTargetAtTime
+    console.log('[menino-lanche] som de fundo em loop');
+  } catch (e) {
+    console.warn('[menino-lanche] som de fundo nao carregou:', e && e.message);
+  } finally { somFundo.carregando = false; }
+}
+// toca o ASMR do lanche: no máximo 2 ao mesmo tempo, intervalo mínimo
+// entre inícios e variação leve de pitch/volume/pan para não enjoar.
+// Se o buffer ainda estiver decodificando na primeira coleta, toca assim
+// que ficar pronto (se ainda fizer sentido, em até 1,5 s).
+function somASMR(tipo, { quando = 0, volume = 1, intervaloMin = .3, rate = null, duracaoMax = 0 } = {}) {
+  if (!somPermitido()) return false;
+  const nome = ARQUIVOS_ASMR[tipo] ? tipo
+    : tipo === 'burger' ? 'hamburguer'
+    : (sonsASMR.alterna++ % 2 ? 'batata' : 'hamburguer'); // refri/outros alternam
+  try {
+    const ctx = audioCtx();
+    const buffer = sonsASMR.buffers[nome];
+    if (!buffer) {
+      const pedido = performance.now();
+      preparaSonsASMR().then(() => {
+        if (performance.now() - pedido < 1500) somASMR(nome, { volume, intervaloMin: 0, rate, duracaoMax });
+      });
+      return false;
+    }
+    const agora = ctx.currentTime;
+    const inicio = agora + Math.max(0, quando);
+    const comendo = nome === 'hamburguer' || nome === 'batata';
+    if (comendo && sonsASMR.ativos >= 2) return false;
+    if (!comendo && (sonsASMR.ativosPorNome[nome] || 0) >= 1) return false; // pulo/surpresa/pam: 1 de cada vez
+    if (quando <= 0 && inicio - (sonsASMR.ultimoInicioPorNome[nome] ?? -99) < intervaloMin) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate || rnd(.94, 1.06);
+    const g = ctx.createGain();
+    g.gain.value = (VOLUME_ASMR[nome] || .6) * volume * rnd(.92, 1.05);
+    let saida = g;
+    if (ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = rnd(-.14, .14);
+      g.connect(pan); saida = pan;
+    }
+    src.connect(g); saida.connect(ganhoASMR);
+    sonsASMR.ativos++;
+    sonsASMR.ativosPorNome[nome] = (sonsASMR.ativosPorNome[nome] || 0) + 1;
+    sonsASMR.totalTocados++;
+    sonsASMR.totais[nome] = (sonsASMR.totais[nome] || 0) + 1;
+    sonsASMR.ultimo = nome;
+    sonsASMR.ultimoRate = src.playbackRate.value;
+    sonsASMR.ultimoInicio = Math.max(sonsASMR.ultimoInicio, inicio);
+    sonsASMR.ultimoInicioPorNome[nome] = inicio;
+    src.onended = () => {
+      sonsASMR.ativos = Math.max(0, sonsASMR.ativos - 1);
+      sonsASMR.ativosPorNome[nome] = Math.max(0, (sonsASMR.ativosPorNome[nome] || 1) - 1);
+    };
+    src.start(inicio);
+    if (duracaoMax > 0) { try { src.stop(inicio + duracaoMax); } catch { /* já parou */ } }
+    return true;
+  } catch { return false; }
 }
 function bip(freq, dur = .15, tipo = 'sine', vol = .12, quando = 0, freqFim = null) {
   if (!somPermitido()) return;
@@ -1133,11 +1312,34 @@ function ruidoSom(dur = .3, vol = .2, freq = 900, quando = 0, tipoFiltro = 'band
   } catch { /* idem */ }
 }
 const gordura = () => clamp((menino.kgVisual - PESO_INICIAL) / (PESO_META - PESO_INICIAL), 0, 1);
-// boing do pulo: mais grave e lento conforme engorda
+// bounce real do Messias a cada pulo; se vier outro pulo logo em seguida
+// (pulo duplo / trampolim), o segundo toque sobe o pitch e encurta.
+// Conforme engorda, o bounce fica um pouco mais grave e pesado.
 const somPulo = () => {
-  const base = 520 - gordura() * 300;
-  bip(base, .34 + gordura() * .16, 'sine', .14, 0, base * 2.1);
-  bip(base * 1.5, .2, 'triangle', .05, .05, base * 2.6);
+  const agora = performance.now() / 1000;
+  const duplo = agora - sonsASMR.ultimoPuloEm < 1.4;
+  sonsASMR.ultimoPuloEm = agora;
+  const rate = (duplo ? 1.38 : 1) * (1 - gordura() * .18) * rnd(.97, 1.03);
+  if (!somASMR('pulo', { intervaloMin: 0, rate, duracaoMax: duplo ? .55 : .9, volume: duplo ? .9 : 1 })) {
+    const base = 520 - gordura() * 300; // reserva sintetizada enquanto decodifica
+    bip(base, .34 + gordura() * .16, 'sine', .1, 0, base * 2.1);
+  }
+};
+// abertura de cena de presente caindo do céu: "surpresaaaa" + "pam pam pam"
+// ritmado nos impactos, com ducking (canal ASMR) e sem empilhar
+const somSurpresaPam = ({ pamEm = 1.1, pamDur = 2.2, volume = 1 } = {}) => {
+  somASMR('surpresa', { intervaloMin: 2.5, volume });
+  somASMR('pam', { quando: pamEm, intervaloMin: 2.5, volume: volume * .9, duracaoMax: pamDur });
+};
+// presente MAIOR (combo +20, Rei +40, desconhecido grande): impacto
+// dramático na abertura + pam no impacto; sem "surpresa" junto para
+// não empilhar três vozes de efeito ao mesmo tempo
+const somGrande = ({ pamEm = 1.2, pamDur = 2.2, volume = 1 } = {}) => {
+  somFundo.duckAte = performance.now() + 3600;
+  ajustaVolumeFundo();
+  setTimeout(ajustaVolumeFundo, 3700);
+  somASMR('grande', { intervaloMin: 4, volume, duracaoMax: 3.6 });
+  somASMR('pam', { quando: pamEm, intervaloMin: 2.5, volume: volume * .85, duracaoMax: pamDur });
 };
 const somMastigada = (n = 3) => {
   for (let i = 0; i < n; i++) {
@@ -1299,7 +1501,6 @@ function preenchePresente(el, presenteImg, icone) {
 // ---------------------------------------------------------------- fila de falas
 const filaFalas = [];
 let falandoAgora = false;
-let streamerFalando = false;
 const audioEl = new Audio();
 audioEl.preload = 'auto';
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1365,6 +1566,7 @@ async function tocaFala(f) {
   const intensidade = [1, 2, 3].includes(f.intensidade) ? f.intensidade : 1;
   const durEst = estimaDuracao(texto) / ({ 1: 1, 2: 1.1, 3: 1.22 }[intensidade] || 1);
   streamerFalando = true;
+  ajustaVolumeASMR(); // ASMR abaixa para não cobrir a voz dele
   // streamer real: responde ao chat só por voz — nenhum texto na tela,
   // nem o comentário da pessoa nem o que ele diz. Só o microfone acende.
   $('facecam').classList.add('falando');
@@ -1386,6 +1588,7 @@ async function tocaFala(f) {
   await espera(Math.max(650, (durEst + .9 - decorrido) * 1000));
   $('facecam').classList.remove('falando', 'rindo');
   streamerFalando = false;
+  ajustaVolumeASMR();
   await espera(180);
 }
 
@@ -1424,13 +1627,16 @@ function pouso(plat, forca = 1) {
   }
 }
 function comeComidaPlat(plat) {
-  const comida = plat.comidas[plat.comida];
+  const tipoComida = plat.comida;
+  const comida = plat.comidas[tipoComida];
   const kg = plat.comidaKg;
   if (comida) comida.visible = false;
   plat.comida = null;
   menino.comendo = 1;
   menino.felizAte = performance.now() + 3500;
-  somMastigada(4);
+  // ASMR da coleta: hambúrguer/batata têm som próprio; refri alterna
+  somASMR(tipoComida);
+  somMastigada(2);
   explosaoParticulas(new THREE.Vector3(menino.pos.x + .3, menino.pos.y + 1.55, menino.pos.z + .3),
     { n: 20, cor: 0xffd66b, tam: .11, vel: 1.3, vida: .8 });
   textoFlutuante(`+${kg.toFixed(2).replace('.', ',')} kg`,
@@ -1566,6 +1772,7 @@ const CENAS_IMPL = {
       c.de = menino.pos.clone();
       c.para = new THREE.Vector3(c.alvoX - 1.05, c.baseY, menino.platAtual.g.position.z + .15);
       tocaAnim('comemorando', { segundos: 1.4, timeScale: 1.6 });
+      somSurpresaPam({ pamEm: 1.05, pamDur: 1.6 });
     },
     update(c) {
       const k = clamp(c.t / 1.15, 0, 1);
@@ -1579,8 +1786,8 @@ const CENAS_IMPL = {
         tocaAnim('correndo', { segundos: .9, timeScale: 1.25 });
       });
       arcoCena(c, c.de, c.para, 1.2, .85, 1.2);
-      umaVez(c, 'come1', c.t > 2.1, () => { menino.comendo = 2.6; somMastigada(5); particulasBoca(28); });
-      umaVez(c, 'come2', c.t > 3.4, () => { somMastigada(5); particulasBoca(28); });
+      umaVez(c, 'come1', c.t > 2.1, () => { menino.comendo = 2.6; somASMR('hamburguer'); somMastigada(3); particulasBoca(28); });
+      umaVez(c, 'come2', c.t > 3.4, () => { somASMR('hamburguer'); somMastigada(3); particulasBoca(28); });
       if (c.t > 2.1 && c.t < 4.7) {
         const s = 2.7 * (1 - (c.t - 2.1) / 2.6 * .96);
         c.burger.scale.setScalar(Math.max(.08, s));
@@ -1596,6 +1803,7 @@ const CENAS_IMPL = {
   chuva: {
     inicio(c) {
       somChuvaBatata();
+      somSurpresaPam({ pamEm: .9, pamDur: 3.4 });
       c.batatas = [];
       for (let i = 0; i < 20; i++) {
         const b = batataFrita(rnd(.8, 1.15));
@@ -1617,14 +1825,20 @@ const CENAS_IMPL = {
         if (b.position.y < c.baseY + .25) {
           if (Math.abs(b.position.x - menino.pos.x) < .8) {
             particulasBoca(10, 0xffd66b);
-            if (Math.random() < .5) somMastigada(2);
+            somASMR('batata', { intervaloMin: .65 });
+            if (Math.random() < .35) somMastigada(1);
           }
           b.position.set(c.centroX + rnd(-2.4, 2.4), c.baseY + rnd(4.5, 7.5), menino.pos.z + rnd(-.8, .8));
         }
       }
+      // toques ASMR ritmados acompanhando a comilança na chuva
+      umaVez(c, 'asmr1', c.t > .45, () => somASMR('batata'));
+      umaVez(c, 'asmr2', c.t > 1.75, () => somASMR('batata'));
       umaVez(c, 'chuva2', c.t > 2.6, () => somChuvaBatata());
+      umaVez(c, 'asmr3', c.t > 3.05, () => somASMR('batata'));
+      umaVez(c, 'asmr4', c.t > 4.35, () => somASMR('batata'));
       umaVez(c, 'fim', c.t > 5.6, () => {
-        textoKgCena(c); somPlim(); menino.comendo = 1.2; somMastigada(4);
+        textoKgCena(c); somPlim(); menino.comendo = 1.2; somASMR('batata'); somMastigada(2);
         menino.felizAte = performance.now() + 4000;
         menino.pos.x = c.centroX; menino.pos.y = c.baseY; menino.dirY = .55;
       });
@@ -1659,7 +1873,7 @@ const CENAS_IMPL = {
       });
       umaVez(c, 'voa', c.t > 1.35, () => {
         c.tramp.userData.lona.scale.y = 1.6;
-        somTrampolim();
+        somTrampolim(); somPulo();
         tocaAnim('caindo', { segundos: 2.6, timeScale: 1.5 });
         if (!temAnim('caindo')) tocaAnim('correndo', { segundos: 2.6, timeScale: 1.1 });
       });
@@ -1671,7 +1885,7 @@ const CENAS_IMPL = {
           b.position.y += Math.sin(c.t * 4 + i) * .003;
           if (b.visible && menino.pos.distanceTo(b.position) < 1.15) {
             b.visible = false;
-            particulasBoca(16); somMastigada(2); somPlim();
+            particulasBoca(16); somASMR('hamburguer', { intervaloMin: .45 }); somMastigada(1); somPlim();
           }
         });
       }
@@ -1740,10 +1954,11 @@ const CENAS_IMPL = {
       c.para = new THREE.Vector3(c.mesa.position.x - 1.45, c.baseY, menino.platAtual.g.position.z + .1);
       tocaAnim('comemorando', { segundos: 1.5, timeScale: 1.7 });
       somPlim();
+      somGrande({ pamEm: 1.45, pamDur: 2.4 });
     },
     update(c) {
       arcoCena(c, c.de, c.para, .5, .9, 1.15);
-      umaVez(c, 'chega', c.t > 1.4, () => { menino.comendo = 4.2; somMastigada(5); });
+      umaVez(c, 'chega', c.t > 1.4, () => { menino.comendo = 4.2; somASMR('hamburguer'); somMastigada(3); });
       c.mesa.userData.itens.forEach((item, i) => {
         const t0 = 1.5 + i * .85;
         if (c.t > t0 && item.visible) {
@@ -1751,7 +1966,7 @@ const CENAS_IMPL = {
           item.scale.setScalar(s);
           if (c.t > t0 + .8) {
             item.visible = false;
-            particulasBoca(18); somMastigada(3);
+            particulasBoca(18); somASMR(i % 2 ? 'batata' : 'hamburguer', { intervaloMin: .5 }); somMastigada(2);
           }
         }
       });
@@ -1786,6 +2001,7 @@ const CENAS_IMPL = {
       c.para = new THREE.Vector3(c.alvoX - 1.5, c.baseY, menino.platAtual.g.position.z + .1);
       tocaAnim('comemorando', { segundos: 1.6, timeScale: 1.5 });
       somFanfarra();
+      somGrande({ pamEm: 1.25, pamDur: 2.4, volume: 1.1 });
     },
     update(c) {
       const k = clamp(c.t / 1.3, 0, 1);
@@ -1808,8 +2024,9 @@ const CENAS_IMPL = {
         explosaoParticulas(new THREE.Vector3(menino.pos.x + .8, menino.pos.y + 1.8, menino.pos.z + .3),
           { n: 24, cor: 0xff8fab, tam: .14, vel: 1.4, vida: 1 });
       });
-      umaVez(c, 'come1', c.t > 3.5, () => { menino.comendo = 3.4; somMastigada(6); particulasBoca(34); });
-      umaVez(c, 'come2', c.t > 5.2, () => { somMastigada(6); particulasBoca(34); });
+      umaVez(c, 'come1', c.t > 3.5, () => { menino.comendo = 3.4; somASMR('hamburguer', { volume: 1.08 }); somMastigada(3); particulasBoca(34); });
+      umaVez(c, 'come2', c.t > 5.2, () => { somASMR('hamburguer', { volume: 1.08 }); somMastigada(3); particulasBoca(34); });
+      umaVez(c, 'come3', c.t > 6.15, () => somASMR('hamburguer', { volume: .95 }));
       if (c.t > 3.5 && c.t < 6.9) {
         const s = 3.6 * (1 - (c.t - 3.5) / 3.4 * .97);
         c.rei.scale.setScalar(Math.max(.08, s));
@@ -1832,6 +2049,8 @@ const CENAS_IMPL = {
       c.de = menino.pos.clone();
       c.para = new THREE.Vector3(c.alvoX - .85, c.baseY, menino.platAtual.g.position.z + .15);
       somPlim();
+      if ((c.dados.kg || 0) >= 15) somGrande({ pamEm: .95, pamDur: 1.8 });
+      else somSurpresaPam({ pamEm: .95, pamDur: 1.4, volume: .85 });
     },
     update(c) {
       const k = clamp(c.t / 1, 0, 1);
@@ -1839,7 +2058,8 @@ const CENAS_IMPL = {
       c.lanche.rotation.y += .04;
       umaVez(c, 'caiu', c.t > 1, () => { somPouso(); somPulo(); tocaAnim('correndo', { segundos: .8, timeScale: 1.25 }); });
       arcoCena(c, c.de, c.para, 1.05, .8, 1.1);
-      umaVez(c, 'come', c.t > 1.9, () => { menino.comendo = 1.8; somMastigada(5); particulasBoca(24); });
+      umaVez(c, 'come', c.t > 1.9, () => { menino.comendo = 1.8; somASMR('hamburguer'); somMastigada(3); particulasBoca(24); });
+      umaVez(c, 'come2', c.t > 2.85, () => somASMR('hamburguer', { volume: .9 }));
       if (c.t > 1.9 && c.t < 3.7) {
         c.lanche.scale.setScalar(Math.max(.07, 1.7 * (1 - (c.t - 1.9) / 1.8 * .96)));
       }
@@ -2393,5 +2613,5 @@ function anima() {
 
   renderer.render(scene, camera);
 }
-window.__meninoDebug = { glb, menino, corpoG, pecinhas, camera };
+window.__meninoDebug = { glb, menino, corpoG, pecinhas, camera, sonsASMR, somASMR, somPulo, somSurpresaPam, somGrande, somFundo };
 anima();
