@@ -1354,24 +1354,13 @@ async function tocaFala(f) {
       preenchePresente($('balao-presente'), f.presenteImg, f.qtd ? '🍔' : '');
       $('balao-qtd').textContent = f.qtd > 1 ? `x${f.qtd}` : '';
     } else $('balao-quem').style.display = 'none';
-    const perg = $('balao-pergunta');
-    if (f.pergunta) { perg.textContent = `💬 “${f.pergunta}”`; perg.style.display = 'block'; }
-    else perg.style.display = 'none';
+    // comentário do chat nunca aparece em texto na tela (streamer real)
     $('balao-txt').textContent = texto;
     $('balao').classList.add('mostra');
   } else {
     streamerFalando = true;
-    const el = $('streamer-fala');
-    el.textContent = '';
-    if (f.pergunta) { // ele está lendo o chat: mostra quem perguntou e o quê
-      const perg = document.createElement('span');
-      perg.className = 'st-pergunta';
-      const arroba = (f.arroba || f.nome || '').replace(/^@/, '');
-      perg.textContent = `💬 ${arroba ? '@' + arroba + ': ' : ''}“${f.pergunta}”`;
-      el.appendChild(perg);
-    }
-    el.appendChild(document.createTextNode(texto));
-    el.classList.add('mostra');
+    // streamer real: responde ao chat só por voz — nenhum texto na tela,
+    // nem o comentário da pessoa nem o que ele diz. Só o microfone acende.
     $('facecam').classList.add('falando');
     $('facecam').classList.toggle('rindo', !!f.rindo);
     if (f.rindo) { // ri de olhos fechados por um instante
@@ -1394,7 +1383,6 @@ async function tocaFala(f) {
   await espera(Math.max(650, (durEst + .9 - decorrido) * 1000));
   if (quem === 'menino') { $('balao').classList.remove('mostra'); meninoFalando = false; menino.falando = false; }
   else {
-    $('streamer-fala').classList.remove('mostra');
     $('facecam').classList.remove('falando', 'rindo');
     streamerFalando = false;
   }

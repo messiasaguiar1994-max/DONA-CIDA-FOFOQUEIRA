@@ -58,14 +58,16 @@
     25% { transform: translate(-.3%,-1.15%) scale(1.026) rotate(-1.6deg); }
     50% { transform: translate(.25%,-.85%) scale(1.026) rotate(-.4deg); }
     75% { transform: translate(-.2%,-1.25%) scale(1.026) rotate(-1.4deg); } }
-  #streamer-fala { position: absolute; left: calc(var(--u) * 2.4); bottom: calc(var(--u) * 2); z-index: 4;
-    max-width: 72%; background: #eaf6ff; border: calc(var(--u) * .55) solid #37c3ff; border-radius: calc(var(--u) * 2.6);
-    padding: calc(var(--u) * 1.4) calc(var(--u) * 2.2); color: #12263a; font: 800 calc(var(--u) * 4.1) Arial; line-height: 1.25;
-    box-shadow: 0 calc(var(--u) * .8) calc(var(--u) * 2) rgba(0,0,0,.4); opacity: 0;
-    transform: translateY(calc(var(--u) * 1.2)); transition: .25s; pointer-events: none; }
-  #streamer-fala.mostra { opacity: 1; transform: none; }
-  #streamer-fala .st-pergunta { display: block; font-size: calc(var(--u) * 3); font-weight: 700;
-    color: #38607f; margin-bottom: calc(var(--u) * .7); }
+  /* streamer real: nada de texto na tela — só um pontinho de microfone
+     acendendo enquanto ele fala (sem texto) */
+  #st-mic { position: absolute; right: calc(var(--u) * 2.2); bottom: calc(var(--u) * 2.2); z-index: 4;
+    width: calc(var(--u) * 3.4); height: calc(var(--u) * 3.4); border-radius: 50%;
+    background: rgba(10,10,16,.55); border: calc(var(--u) * .35) solid rgba(255,255,255,.35);
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--u) * 1.9); opacity: .45; transition: .2s; pointer-events: none; }
+  #facecam.falando #st-mic { opacity: 1; border-color: #ff3b57;
+    box-shadow: 0 0 calc(var(--u) * 1.6) rgba(255,59,87,.8); animation: st-mic-pulsa .7s ease-in-out infinite; }
+  @keyframes st-mic-pulsa { 0%,100% { transform: scale(1); } 50% { transform: scale(1.14); } }
 
   /* ---------- área do jogo (parte de baixo) ---------- */
   #jogo { position: relative; overflow: hidden; }
@@ -104,7 +106,6 @@
   .quem .presente img { width: calc(var(--u) * 6.4); height: calc(var(--u) * 6.4); object-fit: contain;
     filter: drop-shadow(0 0 calc(var(--u) * .6) rgba(255,214,107,.95)); }
   .quem .qtd { color: #d97706; font-size: calc(var(--u) * 3.6); }
-  #balao .pergunta { display: none; font: italic 600 calc(var(--u) * 3.4) Arial; color: #6b5a44;
     background: #fdf0d5; border-radius: calc(var(--u) * 1.5); padding: calc(var(--u) * .7) calc(var(--u) * 1.3);
     margin-bottom: calc(var(--u) * 1); word-break: break-word; }
 
@@ -198,7 +199,7 @@
         <img class="st-foto" id="st-foto-fechado" alt="" aria-hidden="true">
       </div>
     </div>
-    <div id="streamer-fala"></div>
+    <div id="st-mic" aria-hidden="true">🎙️</div>
   </div>
 
   <!-- jogo -->
@@ -219,7 +220,6 @@
         <span class="presente" id="balao-presente"></span>
         <span class="qtd" id="balao-qtd"></span>
       </div>
-      <div class="pergunta" id="balao-pergunta"></div>
       <div id="balao-txt"></div>
     </div>
 
