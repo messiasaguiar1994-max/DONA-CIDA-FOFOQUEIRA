@@ -2261,16 +2261,19 @@ function overlayProcedural(t) {
     // mão direita levando o hambúrguer à boca, mastigando de boca cheia
     const mastiga = Math.sin(t * 15);
     giraOsso('mixamorigHead', .18 + mastiga * .11, Math.sin(t * 7.5) * .05, Math.sin(t * 7.5) * .05);
-    giraOsso('mixamorigRightArm', .62 + mastiga * .10, 0, -.22);
-    giraOsso('mixamorigRightForeArm', 1.58 + mastiga * .16, 0, 0);
-    giraOsso('mixamorigLeftArm', .38, 0, .18);
-    giraOsso('mixamorigLeftForeArm', .75 + mastiga * .08, 0, 0);
+    // eixos calibrados em print: rotação positiva no antebraço dobrava
+    // o cotovelo para trás do tronco e os braços SUMIAM ao comer; o
+    // giro em Y do braço traz a mão para a frente, junto ao rosto
+    giraOsso('mixamorigRightArm', -.30 - mastiga * .06, -1.35, -.10);
+    giraOsso('mixamorigRightForeArm', -2.35 - mastiga * .18, 0, 0);
+    giraOsso('mixamorigLeftArm', -.15, .35, .10);
+    giraOsso('mixamorigLeftForeArm', -.70 - mastiga * .08, 0, 0);
     giraOsso('mixamorigSpine2', .12, 0, 0);
   } else if (menino.abracando > 0) {
-    giraOsso('mixamorigLeftArm', 1.05, 0, -.35);
-    giraOsso('mixamorigRightArm', 1.05, 0, .35);
-    giraOsso('mixamorigLeftForeArm', .55, 0, 0);
-    giraOsso('mixamorigRightForeArm', .55, 0, 0);
+    giraOsso('mixamorigLeftArm', -.35, 1.10, .15);
+    giraOsso('mixamorigRightArm', -.35, -1.10, -.15);
+    giraOsso('mixamorigLeftForeArm', -1.45, 0, 0);
+    giraOsso('mixamorigRightForeArm', -1.45, 0, 0);
     giraOsso('mixamorigHead', .12, Math.sin(t * 3) * .12, Math.sin(t * 3) * .08);
   }
   if (menino.caindo > 0) {
