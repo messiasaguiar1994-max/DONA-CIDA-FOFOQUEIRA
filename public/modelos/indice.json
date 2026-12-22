@@ -1,0 +1,86 @@
+{
+ "menino": {
+  "bytes": 1326092,
+  "sha256": "bf62b832609406b3"
+ },
+ "cabelo": {
+  "bytes": 321632,
+  "sha256": "397b1f790bbb73cf"
+ },
+ "arvore_1": {
+  "bytes": 1181084,
+  "sha256": "41dc7a9a2c8a5bc9"
+ },
+ "anim/correndo": {
+  "bytes": 53124,
+  "sha256": "f4db57c35b49f85f"
+ },
+ "anim/andando_feliz": {
+  "bytes": 54084,
+  "sha256": "4f1caad6049b2c2b"
+ },
+ "anim/tropecando": {
+  "bytes": 55064,
+  "sha256": "855ad34ea4fc4f57"
+ },
+ "anim/parado_feliz": {
+  "bytes": 171276,
+  "sha256": "9e7fee87e2c828f8"
+ },
+ "anim/comemorando": {
+  "bytes": 125380,
+  "sha256": "a9630fcc1b963eed"
+ },
+ "anim/rindo": {
+  "bytes": 325864,
+  "sha256": "23ecdf9f98b85578"
+ },
+ "anim/palmas": {
+  "bytes": 99812,
+  "sha256": "db3f5a25b41d0fbd"
+ },
+ "anim/susto": {
+  "bytes": 120852,
+  "sha256": "bdb468e6cc89bca3"
+ },
+ "anim/equilibrando": {
+  "bytes": 107684,
+  "sha256": "f92ffbfb7d35a7bb"
+ },
+ "anim/bravo": {
+  "bytes": 230344,
+  "sha256": "bd884b968db9b636"
+ },
+ "anim/danca_galinha": {
+  "bytes": 199980,
+  "sha256": "0da339e0c0c022c8"
+ },
+ "anim/danca_samba": {
+  "bytes": 682228,
+  "sha256": "11b9512bd9cca6c7"
+ },
+ "anim/danca_gangnam": {
+  "bytes": 233960,
+  "sha256": "edad9199316dba4a"
+ },
+ "anim/caindo_no_ar": {
+  "bytes": 272760,
+  "sha256": "d8e4bbf6aa5d498a"
+ },
+ "anim/aterrissando": {
+  "bytes": 148272,
+  "sha256": "8624ffc87fa2a762"
+ },
+ "anim/aterrissando_pesado": {
+  "bytes": 119612,
+  "sha256": "7e90152bf95631c7"
+ },
+ "anim/escorregando": {
+  "bytes": 153804,
+  "sha256": "f31c308dbec39f1b"
+ },
+ "anim/levantando": {
+  "bytes": 226020,
+  "sha256": "9c4b077cab6fd6be"
+ }
+}
