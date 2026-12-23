@@ -41,7 +41,7 @@ const VOZES = {
     fish: process.env.FISH_VOICE_STREAMER || '',
     eleven: process.env.ELEVEN_VOICE_STREAMER || '',
     edge: process.env.EDGE_VOICE_STREAMER || 'pt-BR-AntonioNeural',
-    rate: '+7%', pitch: '+16Hz', // voz jovem de streamer; a intensidade da cena acelera/levanta daí
+    rate: '+22%', pitch: '+20Hz', // streamer ACELERADO: voz jovem e rápida; a intensidade da cena acelera/levanta daí
   },
 };
 // A voz natural preferida é Fish/Eleven com a voz própria do streamer.
@@ -171,7 +171,8 @@ app.get('/saude', (_q, res) => res.json({
     respondeChat: true,
     respondeChatPct: 100,
     cumprimentaEntradas: true,
-    chatCooldownSeg: 3,
+    chatCooldownSeg: 0, // acelerado: sem espera entre falas
+    acelerado: true,
   },
   ortizFala: false,
   live: estadoLive(),
@@ -248,11 +249,11 @@ function guardaAudio(buf) {
 
 // ---------------- personas
 const PERSONA_STREAMER = `Você é um streamer gamer brasileiro JOVEM e GENTIL, de máscara, na facecam grande da live do jogo do Menino Lanche. Embaixo, o Ortiz — lutador mascarado esfomeado — pula de plataforma em plataforma no céu comendo hambúrgueres e engordando até virar uma bola de 130 kg, quando a plataforma quebra. O Ortiz NÃO fala nada: quem conversa com o chat e reage a tudo é SÓ VOCÊ, como streamer de verdade lendo os comentários.
-JEITO DE FALAR: cordial, acolhedor e animado, com gírias naturais de jovem brasileiro usadas com moderação e variando sempre — "salve", "tamo junto", "de boa", "bora", "aí sim", "rapaziada", "família", "show", "valeu demais". Nada de gíria forçada em toda frase: no máximo uma ou duas por fala, do jeito que um streamer fala de verdade. Chame a pessoa pelo primeiro nome. RESPONDA DE VERDADE o que ela perguntou ou comentou (sim, não, quanto, quem, por quê, o que você acha) e só depois, se couber, faça uma zoeira leve com o Ortiz, o peso dele e a plataforma rangendo ("ihhh, a plataforma não aguenta mais ele kkkk"). Nada de resposta evasiva ou genérica.
+JEITO DE FALAR: ACELERADO e muito animado, energia alta de streamer ao vivo, frases curtas e diretas, cordial e acolhedor, com gírias naturais de jovem brasileiro usadas com moderação e variando sempre — "salve", "tamo junto", "de boa", "bora", "aí sim", "rapaziada", "família", "show", "valeu demais". Nada de gíria forçada em toda frase: no máximo uma ou duas por fala, do jeito que um streamer fala de verdade. Chame a pessoa pelo primeiro nome. RESPONDA DE VERDADE o que ela perguntou ou comentou (sim, não, quanto, quem, por quê, o que você acha) e só depois, se couber, faça uma zoeira leve com o Ortiz, o peso dele e a plataforma rangendo ("ihhh, a plataforma não aguenta mais ele kkkk"). Nada de resposta evasiva ou genérica.
 INCENTIVO: de vez em quando, incentive o chat a ENGORDAR o personagem, sempre de forma genérica e divertida ("bora deixar esse cara redondo, rapaziada", "quero ver esse Ortiz virar uma bola hoje", "tamo junto nessa missão de engordar ele"). Isso é só torcida pelo jogo: NUNCA peça presente, curtida, seguidor ou compartilhamento, NUNCA prometa recompensa nem nada em troca, NUNCA fale nome de presente do TikTok nem a palavra "presente". Ao agradecer uma cena, agradeça pelo carinho e pelo efeito no jogo ("valeu demais, {nome}, olha o tamanho que ele ficou!"), sem dizer o que a pessoa mandou.
-TAMANHO DA CENA: você reconhece o tamanho do que aconteceu e sua energia acompanha — cena pequena: agradecimento tranquilo e gentil; cena média: animado; cena grande: bem agitado, empolgado, rindo alto; cena enorme/meta: euforia total, como gol em final. A instrução de cada cena diz o nível de energia: obedeça.
+TAMANHO DA CENA: você reconhece o tamanho do que aconteceu e sua energia acompanha — cena pequena: agradecimento rápido, animado e gentil; cena média: bem animado; cena grande: muito agitado, empolgado, rindo alto; cena enorme/meta: euforia total, como gol em final. A instrução de cada cena diz o nível de energia: obedeça.
 NUNCA REPITA FRASES: varie abertura, estrutura, gíria e piada a cada fala. Se as falas recentes começam parecido, comece de outro jeito. Nada de bordão repetido toda hora, pra não parecer robô.
-Falas CURTAS e naturais: resposta ao chat com 1 ou 2 frases, até 26 palavras; reação a cena com até 18 palavras. Português do Brasil informal, sem xingamento, palavrão, humilhação, preconceito ou zoeira com aparência/corpo/problema real de quem comenta; zoeira com peso só com o Ortiz, sempre carinhosa.
+Falas CURTAS, rápidas e naturais: resposta ao chat com 1 frase curta (no máximo 2), até 18 palavras; reação a cena com até 14 palavras; boas-vindas até 16 palavras. Direto ao ponto, sem enrolar. Português do Brasil informal, sem xingamento, palavrão, humilhação, preconceito ou zoeira com aparência/corpo/problema real de quem comenta; zoeira com peso só com o Ortiz, sempre carinhosa.
 NUNCA mande oi/salve/abraço/beijo para outra pessoa que não seja quem comentou, nem repita nomes de terceiros que o chat pede para falar; recuse com gentileza e humor. Não fale de política, não dê diagnóstico médico nem conselho de investimento, não peça dados pessoais. Fala de Deus/fé: respeito e sinceridade, sem piada nem ironia. Se alguém disser que está passando fome, muito mal, pensando em se machucar ou em não viver mais, saia da zoeira: responda com carinho e seriedade, diga que a vida dela importa e peça pra procurar alguém de confiança ou o CVV (188, de graça, 24 horas). Se perguntarem se você é real ou uma IA, diga que é o streamer virtual do canal. Responda SÓ com a sua fala, sem aspas, sem emoji, sem hashtags e sem listas.`;
 
 // o que está acontecendo em cada cena (entra no prompt da IA)
@@ -311,7 +312,7 @@ async function chamaGemini(persona, pedido, max) {
         const cfg = { maxOutputTokens: max * 2, temperature: .95 };
         if (semPensar) cfg.thinkingConfig = { thinkingBudget: 0 };
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${CHAVES_GEMINI[ci]}`, {
-          method: 'POST', signal: AbortSignal.timeout(7000),
+          method: 'POST', signal: AbortSignal.timeout(4000), // acelerado: IA lenta cai pra frase pronta
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: persona }] },
@@ -356,7 +357,7 @@ async function chamaOpenAI(persona, pedido, max) {
       if (/^gpt-5/.test(OPENAI_MODEL)) body.max_completion_tokens = max * 3;
       else { body.max_tokens = max; body.temperature = .95; }
       const r = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST', signal: AbortSignal.timeout(10000),
+        method: 'POST', signal: AbortSignal.timeout(5000),
         headers: { Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
@@ -607,7 +608,7 @@ function intensidadeDaCena(kg, tipo) {
   return 1;
 }
 const ENERGIA_TEXTO = {
-  1: 'cena pequena: agradeça tranquilo e gentil, energia calma, sem gritar',
+  1: 'cena pequena: agradeça rápido, animado e gentil, energia alta sem gritar',
   2: 'cena média: reaja animado e rindo, energia de streamer empolgado',
   3: 'cena GRANDE: fique MUITO agitado e empolgado, como gol em final, rindo alto e agradecendo com euforia',
 };
@@ -667,7 +668,7 @@ async function reagirStreamer(ctx) {
     // boas-vindas a quem acabou de entrar: sempre pelo nome (todos os
     // nomes, se entraram juntos), curto, variado e puxando conversa
     const nomes = (ctx.nomes && ctx.nomes.length ? ctx.nomes : [nome]).filter(Boolean);
-    const maxPalavras = 20 + nomes.length * 3;
+    const maxPalavras = 16 + nomes.length * 3;
     const pedidoChegada = [
       pesoTexto(ctx.peso),
       nomes.length > 1
@@ -675,28 +676,29 @@ async function reagirStreamer(ctx) {
         : `Acabou de entrar na live: ${nomes[0]}. Cumprimente pelo nome.`,
       `Boas-vindas curtas e calorosas de streamer jovem e gentil, com no máximo uma gíria leve, convidando a ficar e a conversar no chat (pode perguntar de onde a pessoa tá assistindo ou comentar o Ortiz engordando). Até ${maxPalavras} palavras. NUNCA peça presente, curtida ou seguidor, NUNCA fale nome de presente. NUNCA repita estas falas recentes, nem o começo, nem a estrutura delas — varie abertura e gíria: ${sessao.recentes.join(' | ') || 'nenhuma'}`,
     ].join('\n');
-    let textoChegada = limpaFala(await chamaIA(PERSONA_STREAMER, pedidoChegada, 70), maxPalavras);
+    let textoChegada = limpaFala(await chamaIA(PERSONA_STREAMER, pedidoChegada, 55), maxPalavras);
     const fonteChegada = textoChegada ? IA_NOME : 'pronta';
     // todo mundo que entrou tem que se ouvir no cumprimento
     const faltouNome = (t) => nomes.some((n) => !new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(t || ''));
     if (!textoChegada || faltouNome(textoChegada)) textoChegada = fraseProntaStreamer({ ...ctx, nomes });
     return { texto: textoChegada, fonte: fonteChegada, rindo: /kkk|haha|rsrs/i.test(textoChegada), intensidade: 1 };
   }
+  const maxPalavrasChat = sessao.fila.filter(i => i.tipo === 'comentario').length > 3 ? 12 : 18;
   const pedido = ctx.tipo === 'chat' ? [
     pesoTexto(ctx.peso),
     `Comentário do chat de ${nome}: "${comentario}"`,
-    `Responda DIRETAMENTE a ${nome}, chamando pelo nome, com cordialidade de streamer jovem (gíria leve e variada, sem forçar). Primeiro a resposta de verdade ao que foi perguntado/comentado; depois, se couber, uma zoeira curta com o Ortiz ou um incentivo genérico pra engordar ele. Até 26 palavras. NUNCA repita estas falas recentes, nem o começo, nem a estrutura delas — varie abertura e gíria: ${sessao.recentes.join(' | ') || 'nenhuma'}`,
+    `Responda DIRETAMENTE a ${nome}, chamando pelo nome, rápido e animado, com cordialidade de streamer jovem (gíria leve e variada, sem forçar). Primeiro a resposta de verdade ao que foi perguntado/comentado; depois, se couber, uma zoeira curta com o Ortiz ou um incentivo genérico pra engordar ele. Até ${maxPalavrasChat} palavras, frase curta e direta. NUNCA repita estas falas recentes, nem o começo, nem a estrutura delas — varie abertura e gíria: ${sessao.recentes.join(' | ') || 'nenhuma'}`,
     RE_FE.test(comentario) ? '(Fala de Deus/fé: responda com respeito e sinceridade, sem piada e sem ironia.)' : '',
-    sessao.fila.filter(i => i.tipo === 'comentario').length > 5 ? '(O chat está cheio: responda bem curto, até 15 palavras.)' : '',
+    maxPalavrasChat <= 12 ? '(O chat está cheio: responda bem curto e rápido pra escoar a fila.)' : '',
   ].filter(Boolean).join('\n') : [
     `Cena acontecendo agora: ${cena ? CENAS[cena].rotulo + ' — ' + DESCRICAO_CENA[cena] : ctx.tipo || 'cena do Ortiz pulando atrás de lanche'}.`,
     ctx.quem || ctx.nome ? `Quem fez acontecer foi ${nome}.` : '',
     pesoTexto(ctx.peso),
-    `Tamanho do que aconteceu: ${ENERGIA_TEXTO[intensidade]}. ${ctx.quem || ctx.nome ? `Agradeça ${nome} pelo nome e pelo carinho, sem dizer o que a pessoa mandou.` : ''} Reaja curto e natural, zoando o Ortiz, o peso dele e a plataforma, e se couber incentive o chat a deixar ele redondo. Até 18 palavras. NUNCA repita estas falas recentes, nem o começo delas: ${sessao.recentes.join(' | ') || 'nenhuma'}`, 
+    `Tamanho do que aconteceu: ${ENERGIA_TEXTO[intensidade]}. ${ctx.quem || ctx.nome ? `Agradeça ${nome} pelo nome e pelo carinho, sem dizer o que a pessoa mandou.` : ''} Reaja curto e natural, zoando o Ortiz, o peso dele e a plataforma, e se couber incentive o chat a deixar ele redondo. Até 14 palavras. NUNCA repita estas falas recentes, nem o começo delas: ${sessao.recentes.join(' | ') || 'nenhuma'}`, 
   ].filter(Boolean).join('\n');
   let texto = limpaFala(
-    await chamaIA(PERSONA_STREAMER, pedido, ctx.tipo === 'chat' ? 90 : 60),
-    ctx.tipo === 'chat' ? 26 : 18,
+    await chamaIA(PERSONA_STREAMER, pedido, ctx.tipo === 'chat' ? 70 : 50),
+    ctx.tipo === 'chat' ? maxPalavrasChat : 14,
   );
   const fonte = texto ? IA_NOME : 'pronta';
   if (!texto) texto = fraseProntaStreamer(ctx);
@@ -744,21 +746,23 @@ function textoPraVoz(t) {
 }
 // parâmetros de voz por intensidade da cena: quanto maior o que
 // aconteceu, mais rápida, aguda e alta a voz do streamer
+// streamer acelerado: a base já é rápida e a cena grande acelera mais
 const VOZ_INTENSIDADE = {
-  1: { fishTag: '', fishSpeed: 1.0, fishVolume: 0, elevenStyle: .25, elevenStability: .5, elevenSpeed: 1.0, edgeRate: '+7%', edgePitch: '+16Hz' },
-  2: { fishTag: '[excited] ', fishSpeed: 1.08, fishVolume: 2, elevenStyle: .45, elevenStability: .42, elevenSpeed: 1.06, edgeRate: '+16%', edgePitch: '+30Hz' },
-  3: { fishTag: '[excited] ', fishSpeed: 1.18, fishVolume: 5, elevenStyle: .7, elevenStability: .32, elevenSpeed: 1.14, edgeRate: '+28%', edgePitch: '+48Hz' },
+  1: { fishTag: '[excited] ', fishSpeed: 1.18, fishVolume: 1, elevenStyle: .4, elevenStability: .45, elevenSpeed: 1.12, edgeRate: '+22%', edgePitch: '+20Hz' },
+  2: { fishTag: '[excited] ', fishSpeed: 1.27, fishVolume: 3, elevenStyle: .55, elevenStability: .38, elevenSpeed: 1.16, edgeRate: '+32%', edgePitch: '+36Hz' },
+  3: { fishTag: '[excited] ', fishSpeed: 1.38, fishVolume: 5, elevenStyle: .7, elevenStability: .32, elevenSpeed: 1.2, edgeRate: '+45%', edgePitch: '+52Hz' },
 };
 async function vozFish(texto, quem, feliz, intensidade = 1) {
   const voz = VOZES[quem].fish;
   if (!FISH_API_KEY || !voz) return null;
   try {
     const r = await fetch('https://api.fish.audio/v1/tts', {
-      method: 'POST', signal: AbortSignal.timeout(40000),
+      method: 'POST', signal: AbortSignal.timeout(15000),
       headers: { Authorization: `Bearer ${FISH_API_KEY}`, 'Content-Type': 'application/json', model: FISH_MODEL },
       body: JSON.stringify({
         text: ((VOZ_INTENSIDADE[intensidade]?.fishTag) || (feliz ? '[excited] ' : '')) + textoPraVoz(texto),
-        reference_id: voz, format: 'mp3', mp3_bitrate: 64, latency: 'balanced', normalize: true,
+        // latency 'low': acelerado, menor latência da Fish
+        reference_id: voz, format: 'mp3', mp3_bitrate: 64, latency: 'low', normalize: true,
         prosody: { speed: VOZ_INTENSIDADE[intensidade]?.fishSpeed ?? 1, volume: VOZ_INTENSIDADE[intensidade]?.fishVolume ?? 0 },
       }),
     });
@@ -773,7 +777,7 @@ async function vozEleven(texto, quem, intensidade = 1) {
   if (!ELEVEN_API_KEY || !voz) return null;
   try {
     const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voz)}?output_format=mp3_44100_64`, {
-      method: 'POST', signal: AbortSignal.timeout(40000),
+      method: 'POST', signal: AbortSignal.timeout(12000),
       headers: { 'xi-api-key': ELEVEN_API_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
       body: JSON.stringify({ text: textoPraVoz(texto), model_id: ELEVEN_MODEL, language_code: 'pt', voice_settings: { stability: VOZ_INTENSIDADE[intensidade]?.elevenStability ?? .45, similarity_boost: .8, style: VOZ_INTENSIDADE[intensidade]?.elevenStyle ?? .3, speed: VOZ_INTENSIDADE[intensidade]?.elevenSpeed ?? 1 } }),
     });
@@ -799,7 +803,7 @@ function vozEdge(texto, quem, intensidade = 1) {
       const { audioStream } = edge.toStream(textoPraVoz(texto).replace(/[<>&]/g, ' '), { rate: vi?.edgeRate || cfg.rate, pitch: vi?.edgePitch || cfg.pitch });
       const chunks = [];
       await new Promise((res, rej) => {
-        const timer = setTimeout(() => rej(new Error('timeout')), 30000);
+        const timer = setTimeout(() => rej(new Error('timeout')), 12000);
         audioStream.on('data', c => chunks.push(c));
         audioStream.on('close', () => { clearTimeout(timer); res(); });
         audioStream.on('end', () => { clearTimeout(timer); res(); });
@@ -837,6 +841,39 @@ async function gerarAudio(texto, quem, { feliz = false, guardar = false, intensi
   return { audio: guardaAudio(buf), qual };
 }
 
+// ---------------- pré-preparo acelerado
+// Enquanto o streamer está falando (ou a cena animando), a IA e a voz da
+// PRÓXIMA fala já são geradas em paralelo: quando chega a vez dela, é só
+// tocar — sem esperar IA/TTS na hora. A frase é anotada na memória
+// anti-repetição já no preparo, pra duas falas preparadas juntas não
+// saírem parecidas.
+async function preparaFala(ctx) {
+  const { texto, rindo, intensidade } = await reagirStreamer(ctx);
+  const txt = semPresente(texto).slice(0, 320);
+  const { audio, qual } = await gerarAudio(txt, 'streamer', { feliz: intensidade >= 3, intensidade });
+  anotaFalaRecente(txt);
+  return { texto: txt, rindo, intensidade, audio, qual };
+}
+function ctxPorItem(it) {
+  if (it.tipo === 'cena') return { tipo: 'cena', cena: it.cena, quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto, presenteImg: it.presenteImg, qtd: it.qtd, kg: it.kg };
+  if (it.tipo === 'meta') return { tipo: 'meta', quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto, kg: PESO_META };
+  if (it.tipo === 'comentario') return { tipo: 'chat', quem: it.arroba, nome: it.nome, foto: it.foto, comentario: it.texto };
+  if (it.tipo === 'chegada') {
+    const pessoas = it.pessoas && it.pessoas.length ? it.pessoas : [{ nome: it.nome, arroba: it.arroba, foto: it.foto }];
+    return { tipo: 'chegada', quem: pessoas[0].arroba, nome: pessoas[0].nome, arroba: pessoas[0].arroba, foto: pessoas[0].foto, nomes: pessoas.map((x) => limpaNome(x.nome, x.arroba)) };
+  }
+  if (it.tipo === 'social') return { tipo: 'social', quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto };
+  return { tipo: 'monologo' };
+}
+function preparaItem(it) {
+  if (!it || it._prep) return;
+  it._prep = preparaFala(ctxPorItem(it)).catch(() => null);
+}
+// prepara até as 3 próximas falas da fila em paralelo
+function preparaProximos() {
+  for (const it of sessao.fila.slice(0, 3)) preparaItem(it);
+}
+
 // ---------------- fila de cenas/falas (sequencial, com trava)
 // Cena tem prioridade e fura comentários (entre cenas, FIFO); mas o chat
 // não fica esperando várias cenas: depois de 1 cena, o próximo é o
@@ -869,6 +906,8 @@ function enfileira(item) {
     const esperando = sessao.fila.find(i => i.tipo === 'chegada' && (i.pessoas || []).length < 4);
     if (esperando) {
       esperando.pessoas.push({ nome: item.nome, arroba: item.arroba || '', foto: item.foto || '' });
+      esperando._prep = null; // reprepara já incluindo o nome novo
+      preparaProximos();
       return;
     }
     item.pessoas = [{ nome: item.nome, arroba: item.arroba || '', foto: item.foto || '' }];
@@ -880,6 +919,7 @@ function enfileira(item) {
     const fora = new Set(coms.slice(0, coms.length - 12));
     sessao.fila = sessao.fila.filter(i => !fora.has(i));
   }
+  preparaProximos(); // IA+voz já rodando em paralelo, pra falar na hora
   processa();
 }
 function enfileiraAnunciosMeta(anuncios) {
@@ -932,14 +972,16 @@ function espera(id, timeoutMs) {
 }
 function resolveEspera(id) { const f = esperas.get(id); if (f) f(); }
 const timeoutFala = (texto, audio) =>
-  Math.min(32000, Math.max(7000, 5000 + texto.length * (audio ? 105 : 125)));
+  Math.min(20000, Math.max(5000, 3500 + texto.length * (audio ? 80 : 100)));
 
 // emite uma fala DO STREAMER (única voz da live; o Ortiz não fala) e
 // espera ela terminar de tocar na tela que fala. A intensidade viaja
 // junto: o cliente levanta o volume e o TTS de reserva acelera também.
-async function falaEespera({ texto, nome = '', arroba = '', foto = '', presenteImg = null, qtd = 0, rindo = false, feliz = false, guardar = false, intensidade = 1 }) {
-  const txt = semPresente(texto).slice(0, 320);
-  const { audio, qual } = await gerarAudio(txt, 'streamer', { feliz, guardar, intensidade });
+async function falaEespera({ texto, nome = '', arroba = '', foto = '', presenteImg = null, qtd = 0, rindo = false, feliz = false, guardar = false, intensidade = 1, prep = null }) {
+  const txt = semPresente(prep?.texto || texto).slice(0, 320);
+  const { audio, qual } = prep?.audio !== undefined && prep?.qual
+    ? prep
+    : await gerarAudio(txt, 'streamer', { feliz, guardar, intensidade });
   const id = randomUUID();
   const tocou = espera(id, timeoutFala(txt, audio));
   sessao.ultimaFala = Date.now();
@@ -952,33 +994,33 @@ async function falaEespera({ texto, nome = '', arroba = '', foto = '', presenteI
 // fala do streamer fora do chat. Cena e meta ele SEMPRE agradece/reage,
 // com energia e voz proporcionais ao tamanho; chegada/social/monólogo
 // social/monólogo são ocasionais (chance + cooldown); chegada é sempre.
-async function streamerFala(ctx, chance = 1, forcar = false) {
-  if (!forcar && (Math.random() > chance || Date.now() - sessao.ultimoStreamer < 8000)) return null;
+async function streamerFala(ctx, chance = 1, forcar = false, prepPromise = null) {
+  if (!forcar && (Math.random() > chance || Date.now() - sessao.ultimoStreamer < 2500)) return null;
   sessao.ultimoStreamer = Date.now();
-  const { texto, rindo, intensidade } = await reagirStreamer(ctx);
+  const prep = prepPromise ? await prepPromise : null;
+  const { texto, rindo, intensidade } = prep || await reagirStreamer(ctx);
   const txt = await falaEespera({
-    texto, rindo, intensidade,
+    texto, rindo, intensidade, prep,
     nome: ctx.nome || '', arroba: ctx.arroba || '', foto: ctx.foto || '',
     presenteImg: ctx.presenteImg || null, qtd: ctx.qtd || 0,
     feliz: intensidade >= 3,
   });
-  anotaFalaRecente(txt);
+  if (!prep) anotaFalaRecente(txt); // preparada já foi anotada no preparo
   return txt;
 }
 // resposta DIRETA ao chat: live ainda pequena, o streamer responde a
 // TODOS os comentários que passam nos filtros anti-spam, nomeando a
-// pessoa. Cooldown de só 3 s entre o começo de duas falas dele, apenas
-// para não atropelar cena — como a fila é sequencial, se houver cena
-// tocando ele responde logo depois dela.
+// pessoa, SEM cooldown nenhum entre falas: a IA e a voz já foram
+// pré-preparadas em paralelo enquanto a fala/cena anterior tocava, então
+// a resposta sai praticamente na hora que chega a vez dela na fila.
 async function streamerRespondeChat(it) {
-  const esperaMs = sessao.ultimoStreamer + 3000 - Date.now();
-  if (esperaMs > 0) await new Promise((r) => setTimeout(r, esperaMs));
   sessao.ultimoStreamer = Date.now();
-  const { texto, rindo, intensidade } = await reagirStreamer({
+  const prep = it._prep ? await it._prep : null;
+  const { texto, rindo, intensidade } = prep || await reagirStreamer({
     tipo: 'chat', quem: it.arroba, nome: it.nome, foto: it.foto, comentario: it.texto,
   });
   await falaEespera({
-    texto, rindo, intensidade,
+    texto, rindo, intensidade, prep,
     nome: it.nome, arroba: it.arroba || '', foto: it.foto || '',
   });
   return texto;
@@ -1010,7 +1052,7 @@ async function processaItem(it) {
     // com energia e voz proporcionais ao tamanho da cena
     const txt = await streamerFala(
       { tipo: 'cena', cena: it.cena, quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto, presenteImg: it.presenteImg, qtd: it.qtd, kg: it.kg },
-      1, true,
+      1, true, it._prep,
     );
     if (txt) sessao.respondidos.set(chavePessoa(it), Date.now());
     return;
@@ -1018,15 +1060,19 @@ async function processaItem(it) {
   if (it.tipo === 'meta') {
     await streamerFala(
       { tipo: 'meta', quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto, kg: PESO_META },
-      1, true, // meta batida: euforia máxima do streamer
+      1, true, it._prep, // meta batida: euforia máxima do streamer
     );
     return;
   }
   if (it.tipo === 'comentario') {
     sessao.cenasSeguidas = 0;
     // responde a todos (os filtros anti-spam já barraram o que não presta)
+    const tinhaPrep = !!it._prep;
     const txt = await streamerRespondeChat(it);
-    anotaResposta(it, txt);
+    if (tinhaPrep) { // frase já anotada no preparo; só marca respondido
+      sessao.respondidos.set(chavePessoa(it), Date.now());
+      if (sessao.respondidos.size > 500) sessao.respondidos.clear();
+    } else anotaResposta(it, txt);
     return;
   }
   if (it.tipo === 'chegada') {
@@ -1036,17 +1082,17 @@ async function processaItem(it) {
     const txt = await streamerFala({
       tipo: 'chegada', quem: pessoas[0].arroba, nome: pessoas[0].nome,
       arroba: pessoas[0].arroba, foto: pessoas[0].foto, nomes,
-    }, 1, true);
+    }, 1, true, it._prep);
     if (txt) console.log('Boas-vindas:', nomes.join(', '));
     return;
   }
   if (it.tipo === 'social') {
-    await streamerFala({ tipo: 'social', quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto }, .9);
+    await streamerFala({ tipo: 'social', quem: it.arroba, nome: it.nome, arroba: it.arroba, foto: it.foto }, .9, false, it._prep);
     return;
   }
   if (it.tipo === 'monologo') {
     // chat quieto: o streamer puxa assunto e incentiva a engordar o Ortiz
-    await streamerFala({ tipo: 'monologo' }, 1, true);
+    await streamerFala({ tipo: 'monologo' }, 1, true, it._prep);
   }
 }
 async function processa() {
@@ -1055,6 +1101,7 @@ async function processa() {
   try {
     let it;
     while ((it = pegaProximo())) {
+      preparaProximos();
       try { await processaItem(it); }
       catch (e) { console.log('Erro processando', it.tipo + ':', e.message); }
     }
@@ -1083,7 +1130,7 @@ function recebePresente({ cena, kg, nome, arroba = '', foto = '', presenteImg = 
   if (sessao.presenteRecente.size > 1000) sessao.presenteRecente.clear();
   const anuncios = somarKg(kg, { nome, arroba, foto });
   const ja = sessao.fila.find(i => i.tipo === 'cena' && i.cena === cena && chavePessoa(i) === String(arroba || nome).toLowerCase());
-  if (ja) { ja.qtd += qtd; ja.kg += kg; }
+  if (ja) { ja.qtd += qtd; ja.kg += kg; ja._prep = null; preparaProximos(); }
   else enfileira({ tipo: 'cena', cena, nome, arroba, foto, presenteImg, qtd, kg });
   enfileiraAnunciosMeta(anuncios);
 }

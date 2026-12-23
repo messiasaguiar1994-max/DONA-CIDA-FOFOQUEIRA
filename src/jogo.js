@@ -1544,7 +1544,8 @@ const audioEl = new Audio();
 audioEl.preload = 'auto';
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 function estimaDuracao(texto) {
-  return clamp(1.6 + (texto || '').length / 13.5, 2.2, 11);
+  // voz acelerada: estima mais curto pra não segurar a próxima fala
+  return clamp(1.2 + (texto || '').length / 17, 1.6, 8);
 }
 function vozTTS() {
   if (!window.speechSynthesis) return null;
@@ -1561,7 +1562,7 @@ function tocaTTS(texto, intensidade, timeoutMs) {
     u.lang = 'pt-BR';
     // voz de reserva acompanha a intensidade: cena grande = mais
     // rápida, aguda e alta; cena pequena = tranquila
-    const vi = { 1: { pitch: .95, rate: 1.05, vol: .92 }, 2: { pitch: 1.08, rate: 1.16, vol: 1 }, 3: { pitch: 1.22, rate: 1.3, vol: 1 } }[intensidade] || { pitch: .95, rate: 1.05, vol: .92 };
+    const vi = { 1: { pitch: 1.0, rate: 1.22, vol: .95 }, 2: { pitch: 1.1, rate: 1.32, vol: 1 }, 3: { pitch: 1.24, rate: 1.45, vol: 1 } }[intensidade] || { pitch: 1.0, rate: 1.22, vol: .95 };
     u.volume = Math.min(1, PARAM.volume * vi.vol + .08);
     u.pitch = vi.pitch; u.rate = vi.rate;
     const v = vozTTS(); if (v) u.voice = v;
@@ -1603,7 +1604,7 @@ async function tocaFala(f) {
   if (f.quem !== 'streamer') return;
   const texto = String(f.texto || '');
   const intensidade = [1, 2, 3].includes(f.intensidade) ? f.intensidade : 1;
-  const durEst = estimaDuracao(texto) / ({ 1: 1, 2: 1.1, 3: 1.22 }[intensidade] || 1);
+  const durEst = estimaDuracao(texto) / ({ 1: 1.1, 2: 1.2, 3: 1.32 }[intensidade] || 1.1);
   streamerFalando = true;
   ajustaVolumeASMR(); // ASMR abaixa para não cobrir a voz dele
   // streamer real: responde ao chat só por voz — nenhum texto na tela,
@@ -1619,16 +1620,20 @@ async function tocaFala(f) {
     if (!cenaRodando) tocaAnim('rindo', { segundos: 2.6, timeScale: 1.4 });
   }
   const inicio = performance.now();
+  let tocouDeVerdade = false;
   if (somPermitido()) {
     const resultado = f.audio ? await tocaAudioServidor(f.audio, (durEst + 6) * 1000, intensidade) : 'erro';
-    if (resultado === 'erro') await tocaTTS(texto, intensidade, (durEst * 1.7 + 2.5) * 1000);
+    if (resultado === 'ok') tocouDeVerdade = true;
+    else if (resultado === 'erro') { await tocaTTS(texto, intensidade, (durEst * 1.7 + 2.5) * 1000); tocouDeVerdade = true; }
   }
   const decorrido = (performance.now() - inicio) / 1000;
-  await espera(Math.max(650, (durEst + .9 - decorrido) * 1000));
+  // acelerado: se a voz tocou, a próxima fala entra quase na hora (sem a
+  // pausa artificial antiga); só espera a estimativa se não saiu som
+  await espera(tocouDeVerdade ? 60 : Math.max(300, (durEst - decorrido) * 1000));
   $('facecam').classList.remove('falando', 'rindo');
   streamerFalando = false;
   ajustaVolumeASMR();
-  await espera(180);
+  await espera(40);
 }
 
 // ---------------------------------------------------------------- piloto (pula sozinho)

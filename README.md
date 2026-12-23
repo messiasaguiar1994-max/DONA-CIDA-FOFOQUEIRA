@@ -63,7 +63,7 @@ comentários; depois de 1 cena, um comentário esperando entra antes da
 próxima cena), o cardápio some durante a cena, e depois da animação o
 **streamer sempre agradece/reage nomeando quem mandou**, com energia e
 voz (velocidade/tom/volume no Fish/Eleven/Edge e no cliente)
-proporcionais ao tamanho da cena: pequena = tranquilo, média = animado,
+proporcionais ao tamanho da cena: pequena = rápido e animado, média = mais animado,
 grande/meta = bem agitado. Como a live ainda é pequena, **o streamer
 cumprimenta pelo nome todo mundo que entra** (uma vez por pessoa na
 mesma live; entradas seguidas se agrupam num cumprimento só nomeando
@@ -73,8 +73,13 @@ pessoa com cordialidade e gírias leves variadas; quem mandou presente
 há pouco tem prioridade na fila de comentários. Ele incentiva o chat a engordar o Ortiz de forma
 genérica, nunca pede presente nem fala nome de presente, e não repete
 frases (memória das últimas 12 falas no prompt; frases prontas em
-baralho por cena/intensidade). Cooldown de só 3 s entre falas dele; se
-houver cena tocando, ele responde logo depois dela. Os lanchinhos das plataformas também
+baralho por cena/intensidade). **Streamer acelerado**: sem cooldown
+entre falas (`chatCooldownSeg: 0` no `/saude`), voz mais rápida em todas
+as intensidades (Fish `latency: 'low'` e velocidade 1,18–1,38; fallbacks
+acompanham), frases mais curtas (chat até 18 palavras, 12 com fila cheia;
+cena até 14) e **pré-preparo em paralelo** — a IA e a voz das próximas
+falas (até 3 da fila) são geradas enquanto a fala/cena atual toca, então
+cumprimento e resposta saem praticamente na hora que chega a vez deles. Os lanchinhos das plataformas também
 somam frações (hambúrguer +0,40 kg, batata +0,20, refri +0,15) e disparam
 **sons ASMR reais** ao serem coletados: hambúrguer e batata têm som
 próprio, refri alterna entre os dois; as cenas de comilança (hambúrguer
